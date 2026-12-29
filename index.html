@@ -1021,7 +1021,7 @@
         btnEvenWeek.classList.toggle('active', !isOddWeek);
       }
 
-      function setParity(odd) {
+      function setParity(odd, fromRemote) {
         if (isOddWeek === odd) return;
         isOddWeek = odd;
         try {
@@ -1034,7 +1034,14 @@
         if (currentView === 'day') {
           renderDayView();
         }
+        if (!fromRemote && typeof window.saveParityToFirestore === 'function') {
+          window.saveParityToFirestore(isOddWeek);
+        }
       }
+
+      window.applyRemoteParity = function (odd) {
+        setParity(Boolean(odd), true);
+      };
 
       function renderWeekView() {
         const today = new Date().getDay();
@@ -1308,6 +1315,7 @@
   </script>
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+    import { getFirestore, doc, onSnapshot, setDoc } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyAnWHMlr09zRnpCQ8VmfIubAh_wc162Uik",
@@ -1319,7 +1327,33 @@
     };
 
     const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const scheduleRef = doc(db, "settings", "schedule");
+
     window.firebaseApp = app;
+    window.firebaseDb = db;
+
+    window.saveParityToFirestore = async function (isOddWeek) {
+      try {
+        await setDoc(scheduleRef, {
+          isOddWeek: Boolean(isOddWeek),
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+      } catch (err) {
+        console.warn("Firestore save failed:", err);
+      }
+    };
+
+    onSnapshot(scheduleRef, function (snap) {
+      if (snap.exists()) {
+        const data = snap.data();
+        if (typeof data.isOddWeek === "boolean" && typeof window.applyRemoteParity === "function") {
+          window.applyRemoteParity(data.isOddWeek);
+        }
+      }
+    }, function (err) {
+      console.warn("Firestore listener error:", err);
+    });
   </script>
 </body>
 </html>

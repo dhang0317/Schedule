@@ -2,6 +2,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const mcpHandler = require('./api/mcp.js');
+const todayHandler = require('./api/today.js');
 
 const port = Number(process.env.PORT) || 8080;
 const indexPath = path.join(__dirname, 'index.html');
@@ -34,6 +35,16 @@ const server = http.createServer((req, res) => {
   if (urlPath === '/healthz') {
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('ok');
+    return;
+  }
+
+  if (urlPath === '/api/today') {
+    todayHandler(req, createResAdapter(res)).catch((err) => {
+      if (!res.headersSent) {
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: String(err.message || err) }));
+      }
+    });
     return;
   }
 

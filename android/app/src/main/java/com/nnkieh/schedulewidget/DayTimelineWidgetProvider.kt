@@ -94,18 +94,27 @@ class DayTimelineWidgetProvider : AppWidgetProvider() {
 
                     val events = json.optJSONArray("events")
                     if (events != null) {
+                        val allDayLines = mutableListOf<String>()
+                        val timedLines = mutableListOf<String>()
                         for (i in 0 until events.length()) {
                             val ev = events.getJSONObject(i)
+                            val isAllDay = ev.optBoolean("allDay", false)
                             val start = ev.optString("start", "")
                             val end = ev.optString("end", "")
                             val title = ev.optString("title", "")
                             val sub = ev.optString("sub", "")
                             val tag = ev.optString("tag", "")
-                            val timeStr = if (end.isNotEmpty()) "$start-$end" else start
-                            val tagStr = if (tag.isNotEmpty()) " [$tag]" else ""
                             val subStr = if (sub.isNotEmpty()) " · $sub" else ""
-                            lines.add("• $timeStr $title$tagStr$subStr")
+                            if (isAllDay) {
+                                allDayLines.add("★ 整日 $title$subStr")
+                            } else {
+                                val timeStr = if (end.isNotEmpty()) "$start-$end" else start
+                                val tagStr = if (tag.isNotEmpty()) " [$tag]" else ""
+                                timedLines.add("• $timeStr $title$tagStr$subStr")
+                            }
                         }
+                        lines.addAll(allDayLines)
+                        lines.addAll(timedLines)
                     }
 
                     countText = "${lines.size} 項"

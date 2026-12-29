@@ -28,17 +28,18 @@ function fromFirestoreDoc(doc) {
 const TOOLS = [
   {
     name: "add_temp_event",
-    description: "新增一筆臨時行程到課表（同步至 Firestore）。",
+    description: "新增一筆臨時行程到課表（同步至 Firestore）。若為一整天的事件可設 allDay: true，將置頂顯示。",
     inputSchema: {
       type: "object",
-      required: ["date", "start", "title"],
+      required: ["date", "title"],
       properties: {
         date: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "日期，格式 YYYY-MM-DD" },
-        start: { type: "string", pattern: "^\\d{2}:\\d{2}$", description: "開始時間，格式 HH:MM（24小時制）" },
+        start: { type: "string", pattern: "^\\d{2}:\\d{2}$", description: "開始時間，格式 HH:MM（allDay: true 時可省略）" },
         end: { type: "string", pattern: "^\\d{2}:\\d{2}$", description: "結束時間，格式 HH:MM（可選）" },
         title: { type: "string", minLength: 1, maxLength: 100, description: "行程標題" },
         sub: { type: "string", maxLength: 120, description: "備註或地點（可選）" },
-        tag: { type: "string", maxLength: 20, description: "標籤，預設為「臨時」" },
+        tag: { type: "string", maxLength: 20, description: "標籤，預設為「臨時」或「整日」" },
+        allDay: { type: "boolean", description: "是否為整日置頂行程（可選）" },
       },
     },
   },
@@ -103,24 +104,28 @@ const TOOLS = [
 
 async function handleToolCall(name, args = {}) {
   if (name === "add_temp_event") {
-    const { date, start, end, title, sub, tag } = args;
-    if (!date || !start || !title) {
-      return { isError: true, content: [{ type: "text", text: "缺少必要欄位：date, start, title" }] };
+    const { date, start, end, title, sub, tag, allDay } = args;
+    const isAllDay = Boolean(allDay);
+    const effectiveStart = start || (isAllDay ? "00:00" : "");
+    if (!date || !effectiveStart || !title) {
+      return { isError: true, content: [{ type: "text", text: "缺少必要欄位：date, start (或 allDay: true), title" }] };
+    }
+    const fields = toFirestoreFields({
+      date,
+      start: effectiveStart,
+      end: end || "",
+      title,
+      sub: sub || "",
+      tag: tag || (isAllDay ? "整日" : "臨時"),
+      createdAt: new Date().toISOString(),
+    });
+    if (isAllDay) {
+      fields.allDay = { booleanValue: true };
     }
     const res = await fetch(BASE_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        fields: toFirestoreFields({
-          date,
-          start,
-          end: end || "",
-          title,
-          sub: sub || "",
-          tag: tag || "臨時",
-          createdAt: new Date().toISOString(),
-        }),
-      }),
+      body: JSON.stringify({ fields }),
     });
     if (!res.ok) {
       return { isError: true, content: [{ type: "text", text: `Firestore 寫入失敗 (${res.status}): ${await res.text()}` }] };
@@ -130,7 +135,9 @@ async function handleToolCall(name, args = {}) {
       content: [
         {
           type: "text",
-          text: `已新增臨時行程：${created.date} ${created.start}${created.end ? "-" + created.end : ""} ${created.title}（id: ${created.id}）`,
+          text: isAllDay
+            ? `已新增整日置頂行程：${created.date} ${created.title}（id: ${created.id}）`
+            : `已新增臨時行程：${created.date} ${created.start}${created.end ? "-" + created.end : ""} ${created.title}（id: ${created.id}）`,
         },
       ],
     };

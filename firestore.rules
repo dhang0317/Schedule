@@ -16,7 +16,7 @@ service cloud.firestore {
     // Temporary schedule events managed via MCP / web app
     match /temp_events/{eventId} {
       allow read: if true;
-      allow create, update: if request.resource.data.keys().hasOnly(['date', 'start', 'end', 'title', 'sub', 'tag', 'createdAt'])
+      allow create, update: if request.resource.data.keys().hasOnly(['date', 'start', 'end', 'title', 'sub', 'tag', 'allDay', 'createdAt'])
         && request.resource.data.date is string
         && request.resource.data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
         && request.resource.data.start is string

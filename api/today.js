@@ -1,22 +1,99 @@
 const PROJECT_ID = process.env.FIREBASE_PROJECT_ID || "schedule-8236b";
 const BASE_URL = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
 
-function getTaipeiDateStr() {
-  const fmt = new Intl.DateTimeFormat("en-CA", {
+const SCHOOL_CLASSES = {
+  1: [
+    { subj: "生物", teacher: "陳郁蕙" },
+    { subj: "生物", teacher: "陳郁蕙" },
+    { subj: "物理", teacher: "蔡汶鴻" },
+    { subj: "國防", teacher: "黃柏翔" },
+    { subj: "英文", teacher: "林玠薰" },
+    { subj: "團體活動", teacher: "林玠薰" },
+    { subj: "團體活動", teacher: "" },
+    null,
+  ],
+  2: [
+    { subj: "英文", teacher: "林玠薰" },
+    { subj: "英文", teacher: "林玠薰" },
+    { subj: "音樂", teacher: "張毓淇" },
+    { subj: "數學", teacher: "簡子豪" },
+    { subj: "國文", teacher: "方獻儀" },
+    { subj: "國文", teacher: "方獻儀" },
+    { subj: "歷史", teacher: "黃寶慧" },
+    { subj: "化學", teacher: "胡雅蕙" },
+  ],
+  3: [
+    { subj: "物理", teacher: "蔡汶鴻" },
+    { subj: "物理", teacher: "蔡汶鴻" },
+    { subj: "體育", teacher: "余姿穎" },
+    { subj: "體育", teacher: "余姿穎" },
+    { subj: "化學", teacher: "胡雅蕙" },
+    { subj: "化學", teacher: "胡雅蕙" },
+    { subj: "國文", teacher: "方獻儀" },
+    "DYNAMIC_WED_P8",
+  ],
+  4: [
+    { subj: "國文", teacher: "方獻儀" },
+    { subj: "英文", teacher: "林玠薰" },
+    { subj: "自主學習", teacher: "" },
+    { subj: "自主學習", teacher: "" },
+    { subj: "地理", teacher: "陳加奇" },
+    { subj: "數學", teacher: "簡子豪" },
+    { subj: "數學", teacher: "簡子豪" },
+    null,
+  ],
+  5: [
+    { subj: "化學探究", teacher: "胡雅蕙、陳郁蕙" },
+    { subj: "化學探究", teacher: "胡雅蕙、陳郁蕙" },
+    { subj: "地理", teacher: "陳加奇" },
+    { subj: "數學", teacher: "簡子豪" },
+    { subj: "歷史", teacher: "黃寶慧" },
+    { subj: "專題", teacher: "" },
+    { subj: "專題", teacher: "" },
+    { subj: "生物", teacher: "陳郁蕙" },
+  ],
+};
+
+const PERIOD_TIMES = [
+  { num: 1, start: "08:05", end: "08:55" },
+  { num: 2, start: "09:05", end: "09:55" },
+  { num: 3, start: "10:15", end: "11:05" },
+  { num: 4, start: "11:15", end: "12:05" },
+  { num: 5, start: "13:10", end: "14:00" },
+  { num: 6, start: "14:10", end: "15:00" },
+  { num: 7, start: "15:10", end: "16:00" },
+  { num: 8, start: "16:10", end: "17:00" },
+];
+
+function toMin(hhmm) {
+  const [h, m] = hhmm.split(":").map(Number);
+  return h * 60 + m;
+}
+
+function getTaipeiNow() {
+  const now = new Date();
+  const dateStr = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Taipei",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  });
-  return fmt.format(new Date());
-}
-
-function getTaipeiWeekday() {
-  const fmt = new Intl.DateTimeFormat("zh-TW", {
+  }).format(now);
+  const timeStr = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Taipei",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(now);
+  const weekdayShort = new Intl.DateTimeFormat("zh-TW", {
     timeZone: "Asia/Taipei",
     weekday: "short",
-  });
-  return fmt.format(new Date());
+  }).format(now);
+  const weekdayEn = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Taipei",
+    weekday: "short",
+  }).format(now);
+  const dayMap = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+  return { dateStr, timeStr, weekdayShort, dayOfWeek: dayMap[weekdayEn] ?? 0 };
 }
 
 function fromDoc(doc) {
@@ -36,10 +113,11 @@ module.exports = async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
   if (req.method === "OPTIONS") return res.status(204).end();
 
-  const today = getTaipeiDateStr();
-  const weekday = getTaipeiWeekday();
+  const { dateStr: today, timeStr: nowTime, weekdayShort: weekday, dayOfWeek } = getTaipeiNow();
+  const nowMin = toMin(nowTime);
   let isOddWeek = true;
   let events = [];
+  let overrides = [];
 
   try {
     const sRes = await fetch(`${BASE_URL}/settings/schedule`);
@@ -60,11 +138,63 @@ module.exports = async function handler(req, res) {
     }
   } catch (_) {}
 
+  try {
+    const oRes = await fetch(`${BASE_URL}/schedule_overrides?pageSize=100`);
+    if (oRes.ok) {
+      const oJson = await oRes.json();
+      overrides = (oJson.documents || [])
+        .map(fromDoc)
+        .filter((o) => o.date === today);
+    }
+  } catch (_) {}
+
+  const overrideMap = {};
+  for (const o of overrides) {
+    overrideMap[String(o.period)] = o;
+  }
+
+  let currentPeriod = 0;
+  for (const pt of PERIOD_TIMES) {
+    if (nowMin >= toMin(pt.start) && nowMin < toMin(pt.end)) {
+      currentPeriod = pt.num;
+      break;
+    }
+  }
+
+  const baseList = SCHOOL_CLASSES[dayOfWeek] || [];
+  const classes = PERIOD_TIMES.map((pt, idx) => {
+    let item = baseList[idx] ?? null;
+    if (item === "DYNAMIC_WED_P8") {
+      item = isOddWeek
+        ? { subj: "國文", teacher: "方獻儀" }
+        : { subj: "英文", teacher: "林玠薰" };
+    }
+    const ov = overrideMap[String(pt.num)];
+    const isOverridden = Boolean(ov);
+    const subj = ov ? ov.subj : item ? item.subj : "";
+    const teacher = ov ? (ov.teacher || "") : item ? (item.teacher || "") : "";
+    return {
+      period: pt.num,
+      start: pt.start,
+      end: pt.end,
+      subj,
+      teacher,
+      isOverridden,
+      isCurrent: pt.num === currentPeriod,
+      note: ov ? (ov.note || "") : "",
+    };
+  });
+
   return res.status(200).json({
     date: today,
     weekday,
+    nowTime,
+    dayOfWeek,
     isOddWeek,
     parityLabel: isOddWeek ? "單週" : "雙週",
+    currentPeriod,
+    classes,
+    overrides,
     events,
   });
 };

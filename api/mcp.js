@@ -1,6 +1,8 @@
 const PROJECT_ID = process.env.FIREBASE_PROJECT_ID || "schedule-8236b";
 const COLLECTION = "temp_events";
+const OVERRIDES_COLLECTION = "schedule_overrides";
 const BASE_URL = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/${COLLECTION}`;
+const OVERRIDES_URL = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/${OVERRIDES_COLLECTION}`;
 
 function toFirestoreFields(data) {
   const fields = {};
@@ -58,6 +60,42 @@ const TOOLS = [
       required: ["id"],
       properties: {
         id: { type: "string", minLength: 1, description: "臨時行程的 Firestore document ID" },
+      },
+    },
+  },
+  {
+    name: "override_class",
+    description: "調課、代課或停課：覆蓋指定日期與節次（1-8）的科目與老師。",
+    inputSchema: {
+      type: "object",
+      required: ["date", "period", "subj"],
+      properties: {
+        date: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "日期，格式 YYYY-MM-DD" },
+        period: { type: "integer", minimum: 1, maximum: 8, description: "節次（1 到 8）" },
+        subj: { type: "string", minLength: 1, maxLength: 40, description: "調整後的科目名稱（例如：數學、停課、自習）" },
+        teacher: { type: "string", maxLength: 40, description: "授課老師（可選）" },
+        note: { type: "string", maxLength: 80, description: "調課備註（可選）" },
+      },
+    },
+  },
+  {
+    name: "list_class_overrides",
+    description: "查詢調課/代課紀錄。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        date: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "篩選特定日期 YYYY-MM-DD（可選）" },
+      },
+    },
+  },
+  {
+    name: "delete_class_override",
+    description: "依 ID 刪除一筆調課紀錄（恢復原課表）。",
+    inputSchema: {
+      type: "object",
+      required: ["id"],
+      properties: {
+        id: { type: "string", minLength: 1, description: "調課紀錄的 Firestore document ID" },
       },
     },
   },
@@ -123,6 +161,66 @@ async function handleToolCall(name, args = {}) {
     return { content: [{ type: "text", text: `已刪除臨時行程（id: ${args.id}）。` }] };
   }
 
+  if (name === "override_class") {
+    const { date, period, subj, teacher, note } = args;
+    const pNum = Number(period);
+    if (!date || !pNum || pNum < 1 || pNum > 8 || !subj) {
+      return { isError: true, content: [{ type: "text", text: "缺少必要欄位或節次無效：date, period (1-8), subj" }] };
+    }
+    const docId = `${date}_p${pNum}`;
+    const res = await fetch(`${OVERRIDES_URL}/${encodeURIComponent(docId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fields: toFirestoreFields({
+          date,
+          period: String(pNum),
+          subj,
+          teacher: teacher || "",
+          note: note || "",
+          updatedAt: new Date().toISOString(),
+        }),
+      }),
+    });
+    if (!res.ok) {
+      return { isError: true, content: [{ type: "text", text: `調課寫入失敗 (${res.status}): ${await res.text()}` }] };
+    }
+    const saved = fromFirestoreDoc(await res.json());
+    return {
+      content: [
+        {
+          type: "text",
+          text: `已調課：${saved.date} 第 ${saved.period} 節 → ${saved.subj}${saved.teacher ? `（${saved.teacher}）` : ""}（id: ${saved.id}）`,
+        },
+      ],
+    };
+  }
+
+  if (name === "list_class_overrides") {
+    const res = await fetch(`${OVERRIDES_URL}?pageSize=100`);
+    if (!res.ok) {
+      return { isError: true, content: [{ type: "text", text: `讀取調課失敗 (${res.status}): ${await res.text()}` }] };
+    }
+    const json = await res.json();
+    let items = (json.documents || []).map(fromFirestoreDoc);
+    if (args.date) items = items.filter((it) => it.date === args.date);
+    items.sort((a, b) => `${a.date} ${a.period}`.localeCompare(`${b.date} ${b.period}`));
+    return {
+      content: [{ type: "text", text: items.length ? JSON.stringify(items, null, 2) : "目前沒有調課紀錄。" }],
+    };
+  }
+
+  if (name === "delete_class_override") {
+    if (!args.id) {
+      return { isError: true, content: [{ type: "text", text: "缺少必要欄位：id" }] };
+    }
+    const res = await fetch(`${OVERRIDES_URL}/${encodeURIComponent(args.id)}`, { method: "DELETE" });
+    if (!res.ok) {
+      return { isError: true, content: [{ type: "text", text: `刪除調課失敗 (${res.status}): ${await res.text()}` }] };
+    }
+    return { content: [{ type: "text", text: `已恢復原課表（id: ${args.id}）。` }] };
+  }
+
   return { isError: true, content: [{ type: "text", text: `未知的工具：${name}` }] };
 }
 
@@ -138,7 +236,7 @@ module.exports = async function handler(req, res) {
   if (req.method === "GET") {
     return res.status(200).json({
       name: "schedule-mcp",
-      version: "1.0.0",
+      version: "1.1.0",
       status: "ok",
       tools: TOOLS.map((t) => t.name),
     });
@@ -158,7 +256,7 @@ module.exports = async function handler(req, res) {
       result: {
         protocolVersion: "2024-11-05",
         capabilities: { tools: {} },
-        serverInfo: { name: "schedule-mcp", version: "1.0.0" },
+        serverInfo: { name: "schedule-mcp", version: "1.1.0" },
       },
     });
   }
@@ -185,4 +283,4 @@ module.exports = async function handler(req, res) {
     id,
     error: { code: -32601, message: `Method not found: ${method}` },
   });
-}
+};

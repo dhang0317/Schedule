@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">213 課表</string>
-    <string name="widget_description">純黑極簡課表與臨時行程小工具</string>
+    <string name="widget_description">純黑極簡今日摘要與臨時行程</string>
+    <string name="widget_classes_description">純黑極簡課表（自動標出當下節次與調課）</string>
+    <string name="widget_day_description">純黑極簡一日行程（顯示匯入行程與調課）</string>
 </resources>

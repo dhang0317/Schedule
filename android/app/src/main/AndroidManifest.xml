@@ -18,6 +18,7 @@
             </intent-filter>
         </activity>
 
+        <!-- Original compact widget -->
         <receiver
             android:name=".ScheduleWidgetProvider"
             android:exported="true">
@@ -28,6 +29,34 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/schedule_widget_info" />
+        </receiver>
+
+        <!-- Class schedule widget (highlights current period) -->
+        <receiver
+            android:name=".ScheduleGridWidgetProvider"
+            android:label="213 課表版"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.nnkieh.schedulewidget.REFRESH_CLASSES" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/schedule_grid_widget_info" />
+        </receiver>
+
+        <!-- Day timeline widget (shows imported events) -->
+        <receiver
+            android:name=".DayTimelineWidgetProvider"
+            android:label="213 一日行程版"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.nnkieh.schedulewidget.REFRESH_DAY" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/day_timeline_widget_info" />
         </receiver>
     </application>
 </manifest>

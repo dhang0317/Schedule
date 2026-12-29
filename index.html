@@ -1,0 +1,1325 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#000000" />
+  <title>213</title>
+  <style>
+    /* =========================================
+       Design Tokens (Pure OLED Monochrome)
+       ========================================= */
+    :root {
+      --bg: #000000;
+      --surface: #0A0A0A;
+      --surface-elevated: #141414;
+      --border: #242424;
+      --border-strong: #3A3A3A;
+      --text-primary: #F0F0F0;
+      --text-secondary: #8A8A8A;
+      --text-muted: #5A5A5A;
+      --accent: #FFFFFF;
+      --accent-soft: #1F1F1F;
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100dvh;
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      line-height: 1.3;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Scrollbar styling */
+    ::-webkit-scrollbar {
+      width: 3px;
+      height: 3px;
+    }
+    ::-webkit-scrollbar-track {
+      background: var(--bg);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: var(--border);
+      border-radius: 999px;
+    }
+
+    /* Main Container */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      width: 100%;
+      max-width: 1120px;
+      margin: 0 auto;
+      background-color: var(--bg);
+      padding: max(8px, env(safe-area-inset-top)) 6px max(10px, env(safe-area-inset-bottom)) 6px;
+    }
+
+    /* =========================================
+       Top Header (Single Compact Row)
+       ========================================= */
+    .top-header {
+      flex-shrink: 0;
+      z-index: 40;
+      background-color: var(--bg);
+      border-bottom: 1px solid var(--border);
+      padding: 4px 0 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: nowrap;
+      width: 100%;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      height: 28px;
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 0 9px;
+      font-size: clamp(10.5px, 2.8vw, 12px);
+      line-height: 1;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+
+    .pill-live {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .pill-live #live-status {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .pill strong,
+    .pill .accent {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .status-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background-color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .parity-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 1px;
+      height: 28px;
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 0 9px;
+      font-family: inherit;
+      font-size: clamp(10.5px, 2.8vw, 12px);
+      line-height: 1;
+      color: var(--text-secondary);
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: border-color 0.12s ease, background-color 0.12s ease;
+    }
+
+    .parity-btn:hover,
+    .parity-btn:active {
+      background-color: var(--accent-soft);
+      border-color: var(--border-strong);
+    }
+
+    .parity-btn .val {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    /* =========================================
+       View Switch
+       ========================================= */
+    .view-section {
+      display: none;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+      padding-top: 8px;
+    }
+
+    .view-section.active {
+      display: flex;
+      animation: fadeIn 0.15s ease-out forwards;
+    }
+
+    #view-week {
+      gap: 6px;
+      overflow: hidden;
+    }
+
+    #view-day {
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding-bottom: 16px;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(2px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* =========================================
+       View 1: 6-Column Weekly Matrix Overview
+       ========================================= */
+    .matrix-wrap {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      background-color: var(--surface);
+    }
+
+    .matrix-table {
+      width: 100%;
+      height: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .matrix-table thead {
+      flex-shrink: 0;
+      display: grid;
+    }
+
+    .matrix-table tbody {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-rows: repeat(4, 1fr) 0.52fr repeat(4, 1fr) 0.65fr 0.92fr;
+    }
+
+    .matrix-table tr {
+      display: grid;
+      grid-template-columns: 40px repeat(5, minmax(0, 1fr));
+      width: 100%;
+      height: 100%;
+    }
+
+    .matrix-table tr.lunch-row {
+      grid-template-columns: 40px 1fr;
+    }
+
+    .matrix-table th,
+    .matrix-table td {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border-right: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      padding: 3px 2px;
+      text-align: center;
+      background-color: var(--surface);
+      min-width: 0;
+      min-height: 0;
+    }
+
+    .matrix-table th.is-today,
+    .matrix-table td.is-today {
+      background-color: var(--surface-elevated);
+    }
+
+    .matrix-table th:last-child,
+    .matrix-table td:last-child {
+      border-right: none;
+    }
+
+    .matrix-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    .col-period {
+      color: var(--text-muted);
+      font-size: 9px;
+      line-height: 1.2;
+    }
+
+    .period-num {
+      display: block;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .period-time {
+      display: block;
+      font-size: 8.5px;
+      color: var(--text-muted);
+    }
+
+    .day-head-btn {
+      width: 100%;
+      background: transparent;
+      border: none;
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 4px 0;
+      cursor: pointer;
+      display: inline-flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      white-space: nowrap;
+    }
+
+    .day-head-btn .today-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background-color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .matrix-table th.is-today .day-head-btn {
+      color: var(--accent);
+    }
+
+    .matrix-cell {
+      cursor: pointer;
+      transition: background-color 0.12s ease;
+    }
+
+    .matrix-cell:active {
+      background-color: var(--accent-soft);
+    }
+
+    .cell-subj {
+      display: block;
+      width: 100%;
+      padding: 0 2px;
+      font-size: clamp(10.5px, 3vw, 13.5px);
+      font-weight: 500;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+      line-height: 1.2;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: clip;
+    }
+
+    .cell-subj.empty {
+      color: var(--text-muted);
+    }
+
+    .cell-subj.dynamic {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .lunch-text {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      letter-spacing: 0.04em;
+    }
+
+    .cell-time-val,
+    .cell-home-val {
+      font-size: clamp(10.5px, 2.9vw, 12.5px);
+      font-weight: 500;
+      color: var(--text-secondary);
+      line-height: 1.2;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .cell-home-val {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .cell-mini-tag {
+      margin-top: 2px;
+      padding: 1px 3px;
+      font-size: clamp(8.5px, 2.2vw, 10px);
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+      color: var(--text-secondary);
+      background-color: var(--accent-soft);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    @media (max-width: 329px) {
+      .cell-subj {
+        white-space: normal;
+        word-break: break-all;
+        line-height: 1.15;
+      }
+    }
+
+    /* Weekend 2-Column Row */
+    .weekend-grid {
+      flex-shrink: 0;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .weekend-card {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 3px;
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-family: inherit;
+      text-align: left;
+      cursor: pointer;
+      transition: border-color 0.12s ease, background-color 0.12s ease;
+    }
+
+    .weekend-card.is-today {
+      background-color: var(--surface-elevated);
+      border-color: var(--border-strong);
+    }
+
+    .weekend-card:active {
+      background-color: var(--accent-soft);
+    }
+
+    .weekend-top {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .weekend-name {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .today-tag {
+      font-size: 9px;
+      font-weight: 600;
+      color: var(--accent);
+      background-color: var(--accent-soft);
+      border: 1px solid var(--border-strong);
+      border-radius: 999px;
+      padding: 0 5px;
+      line-height: 1.4;
+    }
+
+    .weekend-summary {
+      font-size: clamp(10px, 2.7vw, 11.5px);
+      color: var(--text-secondary);
+      line-height: 1.4;
+    }
+
+    /* =========================================
+       View 2: Single-Day Timeline View
+       ========================================= */
+    .detail-nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 2px 0 6px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .nav-btn {
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 8px;
+      height: 26px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color 0.12s ease, background-color 0.12s ease;
+    }
+
+    .nav-btn:hover,
+    .nav-btn:active {
+      background-color: var(--accent-soft);
+      border-color: var(--border-strong);
+    }
+
+    .arrow-btn {
+      width: 26px;
+      height: 26px;
+      padding: 0;
+    }
+
+    .detail-center {
+      text-align: center;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1px;
+    }
+
+    .detail-title-row {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+    }
+
+    .detail-day-title {
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1.15;
+      color: var(--text-primary);
+    }
+
+    .detail-subtitle {
+      font-size: 10px;
+      line-height: 1.15;
+      color: var(--text-muted);
+      margin-top: 0;
+    }
+
+    .detail-subtitle .hi {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .detail-arrows {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    /* Wednesday Odd/Even Segmented Switch */
+    .wed-switch-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      padding: 5px 8px;
+      margin-top: 5px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background-color: var(--surface);
+    }
+
+    .wed-switch-bar.show {
+      display: flex;
+    }
+
+    .wed-switch-label {
+      font-size: 10.5px;
+      color: var(--text-secondary);
+    }
+
+    .seg-group {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      overflow: hidden;
+    }
+
+    .seg-btn {
+      background-color: var(--surface);
+      border: none;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 2px 10px;
+      cursor: pointer;
+    }
+
+    .seg-btn.active {
+      background-color: var(--accent);
+      color: var(--bg);
+    }
+
+    /* Timeline List */
+    .timeline-list {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      margin-top: 6px;
+    }
+
+    .tl-row {
+      display: grid;
+      grid-template-columns: 44px 14px minmax(0, 1fr);
+      gap: 4px;
+      align-items: stretch;
+    }
+
+    .tl-time-col {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: flex-end;
+      text-align: right;
+      padding-right: 1px;
+    }
+
+    .tl-start {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+      line-height: 1.1;
+    }
+
+    .tl-end {
+      font-size: 8.5px;
+      color: var(--text-muted);
+      line-height: 1.1;
+    }
+
+    .tl-axis-col {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .tl-axis-col::before {
+      content: "";
+      position: absolute;
+      top: -3px;
+      bottom: -3px;
+      width: 1px;
+      background-color: var(--border);
+    }
+
+    .tl-row:first-child .tl-axis-col::before {
+      top: 50%;
+    }
+
+    .tl-row:last-child .tl-axis-col::before {
+      bottom: 50%;
+    }
+
+    .tl-dot {
+      position: relative;
+      z-index: 1;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background-color: var(--bg);
+      border: 1.5px solid var(--border-strong);
+    }
+
+    .tl-row.is-active .tl-dot {
+      background-color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .tl-row.is-milestone .tl-dot {
+      background-color: var(--text-secondary);
+      border-color: var(--text-secondary);
+    }
+
+    .tl-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 9px;
+      min-height: 0;
+    }
+
+    .tl-row.is-active .tl-card {
+      background-color: var(--surface-elevated);
+      border-color: var(--border-strong);
+    }
+
+    .tl-row.is-past {
+      opacity: 0.52;
+    }
+
+    .tl-row.is-subtle .tl-card {
+      background-color: var(--bg);
+      border-color: var(--border);
+    }
+
+    .tl-line-1 {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .tl-title-wrap {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .tl-title {
+      font-size: 12.5px;
+      font-weight: 600;
+      line-height: 1.2;
+      color: var(--text-primary);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .tl-sub {
+      font-size: 10.5px;
+      line-height: 1.2;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .tl-tag {
+      font-size: 9.5px;
+      line-height: 1.2;
+      color: var(--text-secondary);
+      background-color: var(--accent-soft);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 1px 5px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .tl-tag.live {
+      color: var(--accent);
+      background-color: var(--surface-elevated);
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Header -->
+    <header class="top-header">
+      <div class="pill tabular" title="2027-01-15">
+        <span>段考倒數</span>
+        <strong id="exam-days">--</strong>
+        <span>天</span>
+      </div>
+      <div class="pill pill-live tabular">
+        <span class="status-dot"></span>
+        <span id="live-clock">--:--</span>
+        <span class="accent" id="live-status">載入中</span>
+      </div>
+      <button type="button" class="parity-btn" id="global-parity-btn" aria-label="切換週三第八節單雙週">
+        <span>週三8：</span>
+        <span class="val" id="global-parity-val">國文</span>
+      </button>
+    </header>
+
+    <!-- View 1: Weekly Matrix Overview -->
+    <main id="view-week" class="view-section active" aria-label="整週總覽">
+      <section class="matrix-wrap" aria-label="週一至週五課表矩陣">
+        <table class="matrix-table" id="matrix-table"></table>
+      </section>
+
+      <section class="weekend-grid" id="weekend-grid" aria-label="週末行程"></section>
+    </main>
+
+    <!-- View 2: Single-Day Timeline View -->
+    <main id="view-day" class="view-section" aria-label="單日全天時間軸">
+      <nav class="detail-nav">
+        <button type="button" class="nav-btn" id="btn-back-week">← 整週</button>
+
+        <div class="detail-center">
+          <div class="detail-title-row">
+            <h2 class="detail-day-title" id="detail-day-title">星期一</h2>
+            <span class="today-tag" id="detail-today-tag" style="display: none;">今日</span>
+          </div>
+          <div class="detail-subtitle tabular" id="detail-subtitle">--</div>
+        </div>
+
+        <div class="detail-arrows">
+          <button type="button" class="nav-btn arrow-btn" id="btn-prev-day" aria-label="前一天">&lt;</button>
+          <button type="button" class="nav-btn arrow-btn" id="btn-next-day" aria-label="後一天">&gt;</button>
+        </div>
+      </nav>
+
+      <!-- Wednesday Odd/Even Toggle -->
+      <div class="wed-switch-bar" id="wed-switch-bar">
+        <span class="wed-switch-label tabular">週三第八節 16:10-17:00</span>
+        <div class="seg-group" role="group" aria-label="週三第八節單雙週切換">
+          <button type="button" class="seg-btn active" id="btn-odd-week">國文</button>
+          <button type="button" class="seg-btn" id="btn-even-week">英文</button>
+        </div>
+      </div>
+
+      <section class="timeline-list" id="timeline-list"></section>
+    </main>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      const STORAGE_KEY_PARITY = 'nnkieh213_wed_p8_is_odd';
+      const DAY_NAMES = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+      const DAY_SHORT = ['日', '一', '二', '三', '四', '五', '六'];
+      const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
+
+      let isOddWeek = true;
+      try {
+        const saved = window.localStorage.getItem(STORAGE_KEY_PARITY);
+        if (saved === 'false') {
+          isOddWeek = false;
+        }
+      } catch (e) {
+        // Ignore storage errors in restricted environments
+      }
+
+      let currentView = 'week';
+      let selectedDay = new Date().getDay();
+
+      // DOM Elements
+      const viewWeek = document.getElementById('view-week');
+      const viewDay = document.getElementById('view-day');
+      const matrixTable = document.getElementById('matrix-table');
+      const weekendGrid = document.getElementById('weekend-grid');
+
+      const examDaysEl = document.getElementById('exam-days');
+      const liveClockEl = document.getElementById('live-clock');
+      const liveStatusEl = document.getElementById('live-status');
+      const globalParityBtn = document.getElementById('global-parity-btn');
+      const globalParityVal = document.getElementById('global-parity-val');
+
+      const btnBackWeek = document.getElementById('btn-back-week');
+      const btnPrevDay = document.getElementById('btn-prev-day');
+      const btnNextDay = document.getElementById('btn-next-day');
+      const detailDayTitle = document.getElementById('detail-day-title');
+      const detailTodayTag = document.getElementById('detail-today-tag');
+      const detailSubtitle = document.getElementById('detail-subtitle');
+
+      const wedSwitchBar = document.getElementById('wed-switch-bar');
+      const btnOddWeek = document.getElementById('btn-odd-week');
+      const btnEvenWeek = document.getElementById('btn-even-week');
+      const timelineList = document.getElementById('timeline-list');
+
+      // Exact Schedule Data (Shortened names as confirmed)
+      const SCHOOL_CLASSES = {
+        1: [
+          { subj: '生物', teacher: '陳郁蕙' },
+          { subj: '生物', teacher: '陳郁蕙' },
+          { subj: '物理', teacher: '蔡汶鴻' },
+          { subj: '國防', teacher: '黃柏翔' },
+          { subj: '英文', teacher: '林玠薰' },
+          { subj: '團體活動', teacher: '林玠薰' },
+          { subj: '團體活動', teacher: '' },
+          null
+        ],
+        2: [
+          { subj: '英文', teacher: '林玠薰' },
+          { subj: '英文', teacher: '林玠薰' },
+          { subj: '音樂', teacher: '張毓淇' },
+          { subj: '數學', teacher: '簡子豪' },
+          { subj: '國文', teacher: '方獻儀' },
+          { subj: '國文', teacher: '方獻儀' },
+          { subj: '歷史', teacher: '黃寶慧' },
+          { subj: '化學', teacher: '胡雅蕙' }
+        ],
+        3: [
+          { subj: '物理', teacher: '蔡汶鴻' },
+          { subj: '物理', teacher: '蔡汶鴻' },
+          { subj: '體育', teacher: '余姿穎' },
+          { subj: '體育', teacher: '余姿穎' },
+          { subj: '化學', teacher: '胡雅蕙' },
+          { subj: '化學', teacher: '胡雅蕙' },
+          { subj: '國文', teacher: '方獻儀' },
+          'DYNAMIC_WED_P8'
+        ],
+        4: [
+          { subj: '國文', teacher: '方獻儀' },
+          { subj: '英文', teacher: '林玠薰' },
+          { subj: '自主學習', teacher: '' },
+          { subj: '自主學習', teacher: '' },
+          { subj: '地理', teacher: '陳加奇' },
+          { subj: '數學', teacher: '簡子豪' },
+          { subj: '數學', teacher: '簡子豪' },
+          null
+        ],
+        5: [
+          { subj: '化學探究', teacher: '胡雅蕙、陳郁蕙' },
+          { subj: '化學探究', teacher: '胡雅蕙、陳郁蕙' },
+          { subj: '地理', teacher: '陳加奇' },
+          { subj: '數學', teacher: '簡子豪' },
+          { subj: '歷史', teacher: '黃寶慧' },
+          { subj: '專題', teacher: '' },
+          { subj: '專題', teacher: '' },
+          { subj: '生物', teacher: '陳郁蕙' }
+        ]
+      };
+
+      const PERIOD_TIMES = [
+        { num: '1', start: '08:05', end: '08:55' },
+        { num: '2', start: '09:05', end: '09:55' },
+        { num: '3', start: '10:15', end: '11:05' },
+        { num: '4', start: '11:15', end: '12:05' },
+        { num: '5', start: '13:10', end: '14:00' },
+        { num: '6', start: '14:10', end: '15:00' },
+        { num: '7', start: '15:10', end: '16:00' },
+        { num: '8', start: '16:10', end: '17:00' }
+      ];
+
+      const DAY_META = {
+        1: { release: '16:00', home: '22:30', tag: '物理 18:00' },
+        2: { release: '17:00', home: '21:30', tag: '' },
+        3: { release: '17:00', home: '22:00', tag: 'IBST/數學' },
+        4: { release: '16:00', home: '21:30', tag: '' },
+        5: { release: '17:00', home: '22:00', tag: '英文 19:00' },
+        6: { release: '假日', home: '19:00', tag: '鋼琴課' },
+        0: { release: '假日', home: '19:00', tag: '星巴克' }
+      };
+
+      function getWedP8() {
+        return isOddWeek
+          ? { subj: '國文', teacher: '方獻儀', label: '單週' }
+          : { subj: '英文', teacher: '林玠薰', label: '雙週' };
+      }
+
+      function toMinutes(hhmm) {
+        const parts = hhmm.split(':');
+        return Number(parts[0]) * 60 + Number(parts[1]);
+      }
+
+      function formatRemaining(sec) {
+        if (sec < 0) sec = 0;
+        const h = Math.floor(sec / 3600);
+        const m = Math.floor((sec % 3600) / 60);
+        const s = sec % 60;
+        if (h > 0) {
+          return h + '時' + String(m).padStart(2, '0') + '分';
+        }
+        return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+      }
+
+      function buildTimeline(dayIndex) {
+        // Saturday
+        if (dayIndex === 6) {
+          return [
+            { start: '06:00', end: '', title: '起床', sub: '', tag: '晨間', subtle: true },
+            { start: '07:10', end: '', title: '搭公車出門', sub: '', tag: '交通' },
+            { start: '08:00', end: '', title: '星巴克', sub: '', tag: '讀書' },
+            { start: '10:00', end: '12:00', title: '鋼琴課', sub: '', tag: '提醒' },
+            { start: '18:45', end: '', title: '搭公車返家', sub: '', tag: '交通' },
+            { start: '19:00', end: '', title: '到家', sub: '', tag: '作息', milestone: true }
+          ];
+        }
+
+        // Sunday
+        if (dayIndex === 0) {
+          return [
+            { start: '06:00', end: '', title: '起床', sub: '', tag: '晨間', subtle: true },
+            { start: '07:10', end: '', title: '搭公車出門', sub: '', tag: '交通' },
+            { start: '08:00', end: '', title: '星巴克', sub: '', tag: '讀書' },
+            { start: '18:45', end: '', title: '搭公車返家', sub: '', tag: '交通' },
+            { start: '19:00', end: '', title: '到家', sub: '', tag: '作息', milestone: true }
+          ];
+        }
+
+        // Weekdays (Mon-Fri)
+        const c = SCHOOL_CLASSES[dayIndex];
+        const items = [
+          { start: '06:00', end: '', title: '起床', sub: '', tag: '晨間', subtle: true },
+          { start: '06:20', end: '', title: '開始整理', sub: '', tag: '晨間', subtle: true },
+          { start: '06:45', end: '', title: '出門', sub: '', tag: '晨間', subtle: true },
+          { start: '08:05', end: '08:55', title: c[0].subj, sub: c[0].teacher, tag: '第一節' },
+          { start: '09:05', end: '09:55', title: c[1].subj, sub: c[1].teacher, tag: '第二節' },
+          { start: '10:15', end: '11:05', title: c[2].subj, sub: c[2].teacher, tag: '第三節' },
+          { start: '11:15', end: '12:05', title: c[3].subj, sub: c[3].teacher, tag: '第四節' },
+          { start: '12:05', end: '13:10', title: '午休', sub: '', tag: '午休', subtle: true },
+          { start: '13:10', end: '14:00', title: c[4].subj, sub: c[4].teacher, tag: '第五節' },
+          { start: '14:10', end: '15:00', title: c[5].subj, sub: c[5].teacher, tag: '第六節' },
+          { start: '15:10', end: '16:00', title: c[6].subj, sub: c[6].teacher, tag: '第七節' }
+        ];
+
+        if (dayIndex === 1) {
+          items.push({ start: '17:32', end: '17:46', title: '火車', sub: '', tag: '交通' });
+          items.push({ start: '18:00', end: '21:30', title: '物理補習', sub: '', tag: '補習' });
+          items.push({ start: '22:30', end: '', title: '到家', sub: '', tag: '作息', milestone: true });
+        } else if (dayIndex === 2) {
+          items.push({ start: '16:10', end: '17:00', title: c[7].subj, sub: c[7].teacher, tag: '第八節' });
+          items.push({ start: '21:30', end: '', title: '到家', sub: '', tag: '作息', milestone: true });
+        } else if (dayIndex === 3) {
+          const p8 = getWedP8();
+          items.push({ start: '16:10', end: '17:00', title: p8.subj, sub: p8.teacher, tag: '第八節 · ' + p8.label });
+          items.push({ start: '17:00', end: '18:00', title: 'IBST', sub: '', tag: '社團' });
+          items.push({ start: '18:00', end: '21:00', title: '數學補習', sub: '', tag: '補習' });
+          items.push({ start: '22:00', end: '', title: '到家', sub: '', tag: '作息', milestone: true });
+        } else if (dayIndex === 4) {
+          items.push({ start: '21:30', end: '', title: '到家', sub: '', tag: '作息', milestone: true });
+        } else if (dayIndex === 5) {
+          items.push({ start: '16:10', end: '17:00', title: c[7].subj, sub: c[7].teacher, tag: '第八節' });
+          items.push({ start: '17:10', end: '', title: '綠 3 公車', sub: '', tag: '交通' });
+          items.push({ start: '19:00', end: '21:00', title: '英文補習', sub: '', tag: '補習' });
+          items.push({ start: '22:00', end: '', title: '到家', sub: '', tag: '作息', milestone: true });
+        }
+
+        return items;
+      }
+
+      function syncParityUI() {
+        const p8 = getWedP8();
+        globalParityVal.textContent = p8.subj;
+        btnOddWeek.classList.toggle('active', isOddWeek);
+        btnEvenWeek.classList.toggle('active', !isOddWeek);
+      }
+
+      function setParity(odd) {
+        if (isOddWeek === odd) return;
+        isOddWeek = odd;
+        try {
+          window.localStorage.setItem(STORAGE_KEY_PARITY, String(isOddWeek));
+        } catch (e) {
+          // Ignore storage errors
+        }
+        syncParityUI();
+        renderWeekView();
+        if (currentView === 'day') {
+          renderDayView();
+        }
+      }
+
+      function renderWeekView() {
+        const today = new Date().getDay();
+        const p8 = getWedP8();
+
+        let theadHtml = '<thead><tr><th class="col-period"><span class="period-num">節</span></th>';
+        for (let d = 1; d <= 5; d++) {
+          const isToday = d === today;
+          theadHtml +=
+            '<th class="' + (isToday ? 'is-today' : '') + '">' +
+              '<button type="button" class="day-head-btn" data-day="' + d + '">' +
+                '<span>週' + DAY_SHORT[d] + '</span>' +
+                (isToday ? '<span class="today-dot" aria-label="今日"></span>' : '') +
+              '</button>' +
+            '</th>';
+        }
+        theadHtml += '</tr></thead>';
+
+        let tbodyHtml = '<tbody>';
+        for (let i = 0; i < 8; i++) {
+          if (i === 4) {
+            tbodyHtml +=
+              '<tr class="lunch-row">' +
+                '<td class="col-period tabular"><span class="period-time">12:05</span></td>' +
+                '<td><span class="lunch-text">午休 12:05 - 13:10</span></td>' +
+              '</tr>';
+          }
+
+          const pm = PERIOD_TIMES[i];
+          tbodyHtml +=
+            '<tr>' +
+              '<td class="col-period tabular">' +
+                '<span class="period-num">' + pm.num + '</span>' +
+                '<span class="period-time">' + pm.start + '</span>' +
+              '</td>';
+
+          for (let d = 1; d <= 5; d++) {
+            const isToday = d === today;
+            const entry = SCHOOL_CLASSES[d][i];
+            let txt = '—';
+            let isEmpty = false;
+            let isDynamic = false;
+
+            if (entry === null) {
+              txt = '—';
+              isEmpty = true;
+            } else if (entry === 'DYNAMIC_WED_P8') {
+              txt = p8.subj;
+              isDynamic = true;
+            } else {
+              txt = entry.subj;
+            }
+
+            tbodyHtml +=
+              '<td class="matrix-cell' + (isToday ? ' is-today' : '') + '" data-day="' + d + '">' +
+                '<span class="cell-subj' + (isEmpty ? ' empty' : '') + (isDynamic ? ' dynamic' : '') + '">' + txt + '</span>' +
+              '</td>';
+          }
+          tbodyHtml += '</tr>';
+        }
+
+        // Release row
+        tbodyHtml += '<tr><td class="col-period"><span class="period-num">放學</span></td>';
+        for (let d = 1; d <= 5; d++) {
+          const isToday = d === today;
+          tbodyHtml +=
+            '<td class="matrix-cell' + (isToday ? ' is-today' : '') + '" data-day="' + d + '">' +
+              '<span class="cell-time-val tabular">' + DAY_META[d].release + '</span>' +
+            '</td>';
+        }
+        tbodyHtml += '</tr>';
+
+        // Home row
+        tbodyHtml += '<tr><td class="col-period"><span class="period-num">到家</span></td>';
+        for (let d = 1; d <= 5; d++) {
+          const isToday = d === today;
+          const tag = DAY_META[d].tag;
+          tbodyHtml +=
+            '<td class="matrix-cell' + (isToday ? ' is-today' : '') + '" data-day="' + d + '">' +
+              '<span class="cell-home-val tabular">' + DAY_META[d].home + '</span>' +
+              (tag ? '<span class="cell-mini-tag tabular">' + tag + '</span>' : '') +
+            '</td>';
+        }
+        tbodyHtml += '</tr></tbody>';
+
+        matrixTable.innerHTML = theadHtml + tbodyHtml;
+        matrixTable.querySelectorAll('[data-day]').forEach(function (el) {
+          el.addEventListener('click', function () {
+            openDay(Number(el.getAttribute('data-day')));
+          });
+        });
+
+        // Weekend 2-column row
+        weekendGrid.innerHTML = '';
+        const weekends = [
+          { d: 6, name: '週六', summary: '06:00 起床 • 08:00 星巴克 • 10:00 鋼琴課 • 19:00 到家' },
+          { d: 0, name: '週日', summary: '06:00 起床 • 08:00 星巴克 • 19:00 到家' }
+        ];
+
+        weekends.forEach(function (w) {
+          const isToday = w.d === today;
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = 'weekend-card' + (isToday ? ' is-today' : '');
+          card.innerHTML =
+            '<div class="weekend-top">' +
+              '<span class="weekend-name">' + w.name + '</span>' +
+              (isToday ? '<span class="today-tag">今日</span>' : '') +
+            '</div>' +
+            '<span class="weekend-summary tabular">' + w.summary + '</span>';
+          card.addEventListener('click', function () {
+            openDay(w.d);
+          });
+          weekendGrid.appendChild(card);
+        });
+      }
+
+      function renderDayView() {
+        const now = new Date();
+        const isToday = selectedDay === now.getDay();
+        const nowSec = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+        const meta = DAY_META[selectedDay];
+
+        detailDayTitle.textContent = DAY_NAMES[selectedDay];
+        detailTodayTag.style.display = isToday ? 'inline-block' : 'none';
+        const releaseLabel = meta.release === '假日' ? '假日' : meta.release + ' 放學';
+        detailSubtitle.innerHTML = releaseLabel + ' / <span class="hi">' + meta.home + ' 到家</span>';
+
+        wedSwitchBar.classList.toggle('show', selectedDay === 3);
+
+        const items = buildTimeline(selectedDay);
+        timelineList.innerHTML = '';
+
+        items.forEach(function (item) {
+          const sSec = toMinutes(item.start) * 60;
+          const eSec = item.end ? toMinutes(item.end) * 60 : sSec + 60;
+          let stateCls = '';
+          let tagHtml = '<span class="tl-tag">' + item.tag + '</span>';
+
+          if (isToday) {
+            if (item.end && nowSec >= sSec && nowSec < eSec) {
+              stateCls = ' is-active';
+              tagHtml = '<span class="tl-tag live tabular">進行中 剩 ' + formatRemaining(eSec - nowSec) + '</span>';
+            } else if (!item.end && Math.abs(nowSec - sSec) < 300) {
+              stateCls = ' is-active';
+              tagHtml = '<span class="tl-tag live">現在</span>';
+            } else if (nowSec >= eSec) {
+              stateCls = ' is-past';
+            }
+          }
+
+          const row = document.createElement('div');
+          row.className = 'tl-row' + stateCls + (item.subtle ? ' is-subtle' : '') + (item.milestone ? ' is-milestone' : '');
+          row.innerHTML =
+            '<div class="tl-time-col tabular">' +
+              '<span class="tl-start">' + item.start + '</span>' +
+              (item.end ? '<span class="tl-end">' + item.end + '</span>' : '') +
+            '</div>' +
+            '<div class="tl-axis-col">' +
+              '<span class="tl-dot"></span>' +
+            '</div>' +
+            '<div class="tl-card">' +
+              '<div class="tl-line-1">' +
+                '<div class="tl-title-wrap">' +
+                  '<span class="tl-title">' + item.title + '</span>' +
+                  (item.sub ? '<span class="tl-sub">' + item.sub + '</span>' : '') +
+                '</div>' +
+                tagHtml +
+              '</div>' +
+            '</div>';
+          timelineList.appendChild(row);
+        });
+      }
+
+      function openDay(dayIndex) {
+        selectedDay = dayIndex;
+        currentView = 'day';
+        viewWeek.classList.remove('active');
+        viewDay.classList.add('active');
+        renderDayView();
+        viewDay.scrollTop = 0;
+      }
+
+      function openWeek() {
+        currentView = 'week';
+        viewDay.classList.remove('active');
+        viewWeek.classList.add('active');
+        renderWeekView();
+      }
+
+      function shiftDay(offset) {
+        const idx = DAY_ORDER.indexOf(selectedDay);
+        selectedDay = DAY_ORDER[(idx + offset + DAY_ORDER.length) % DAY_ORDER.length];
+        renderDayView();
+      }
+
+      function updateLiveStats() {
+        const now = new Date();
+        const hh = String(now.getHours()).padStart(2, '0');
+        const mm = String(now.getMinutes()).padStart(2, '0');
+        liveClockEl.textContent = hh + ':' + mm;
+
+        // Countdown to 3rd midterm: 2027-01-15
+        const examDate = new Date(2027, 0, 15, 0, 0, 0);
+        const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
+        const diffDays = Math.ceil((examDate.getTime() - todayStart.getTime()) / 86400000);
+        examDaysEl.textContent = diffDays > 0 ? String(diffDays) : '0';
+
+        const nowSec = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+        const todayItems = buildTimeline(now.getDay());
+        let label = '已結束';
+
+        for (let i = 0; i < todayItems.length; i++) {
+          const item = todayItems[i];
+          const s = toMinutes(item.start) * 60;
+          const e = item.end ? toMinutes(item.end) * 60 : s;
+          if (item.end && nowSec >= s && nowSec < e) {
+            label = '進行中：' + item.title;
+            break;
+          }
+          if (nowSec < s) {
+            label = '→ ' + item.title + ' ' + item.start;
+            break;
+          }
+        }
+        liveStatusEl.textContent = label;
+      }
+
+      // Event bindings
+      globalParityBtn.addEventListener('click', function () {
+        setParity(!isOddWeek);
+      });
+      btnOddWeek.addEventListener('click', function () {
+        setParity(true);
+      });
+      btnEvenWeek.addEventListener('click', function () {
+        setParity(false);
+      });
+      btnBackWeek.addEventListener('click', openWeek);
+      btnPrevDay.addEventListener('click', function () {
+        shiftDay(-1);
+      });
+      btnNextDay.addEventListener('click', function () {
+        shiftDay(1);
+      });
+
+      document.addEventListener('keydown', function (e) {
+        if (currentView !== 'day') return;
+        if (e.key === 'Escape') {
+          openWeek();
+        } else if (e.key === 'ArrowLeft') {
+          shiftDay(-1);
+        } else if (e.key === 'ArrowRight') {
+          shiftDay(1);
+        }
+      });
+
+      // Initial render
+      syncParityUI();
+      renderWeekView();
+      updateLiveStats();
+
+      // Tick every second for live countdown
+      setInterval(function () {
+        updateLiveStats();
+        if (currentView === 'day' && selectedDay === new Date().getDay()) {
+          renderDayView();
+        }
+      }, 1000);
+    });
+  </script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyAnWHMlr09zRnpCQ8VmfIubAh_wc162Uik",
+      authDomain: "schedule-8236b.firebaseapp.com",
+      projectId: "schedule-8236b",
+      storageBucket: "schedule-8236b.firebasestorage.app",
+      messagingSenderId: "843466370558",
+      appId: "1:843466370558:web:8e324af4123a616808a4af"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    window.firebaseApp = app;
+  </script>
+</body>
+</html>

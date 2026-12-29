@@ -138,19 +138,38 @@ module.exports = async function handler(req, res) {
     }
   } catch (_) {}
 
+  // Compute Mon-Fri date strings for the current week
+  const [ty, tm, td] = today.split("-").map(Number);
+  const baseUtc = new Date(Date.UTC(ty, tm - 1, td));
+  const currOffset = dayOfWeek === 0 ? 7 : dayOfWeek;
+  const weekDates = {};
+  for (let d = 1; d <= 5; d++) {
+    const dt = new Date(baseUtc);
+    dt.setUTCDate(dt.getUTCDate() + (d - currOffset));
+    const yy = dt.getUTCFullYear();
+    const mm = String(dt.getUTCMonth() + 1).padStart(2, "0");
+    const dd = String(dt.getUTCDate()).padStart(2, "0");
+    weekDates[d] = `${yy}-${mm}-${dd}`;
+  }
+
+  let allOverrides = [];
   try {
     const oRes = await fetch(`${BASE_URL}/schedule_overrides?pageSize=100`);
     if (oRes.ok) {
       const oJson = await oRes.json();
-      overrides = (oJson.documents || [])
-        .map(fromDoc)
-        .filter((o) => o.date === today);
+      allOverrides = (oJson.documents || []).map(fromDoc);
+      overrides = allOverrides.filter((o) => o.date === today);
     }
   } catch (_) {}
 
   const overrideMap = {};
   for (const o of overrides) {
     overrideMap[String(o.period)] = o;
+  }
+
+  const weekOverrideMap = {};
+  for (const o of allOverrides) {
+    weekOverrideMap[`${o.date}_p${o.period}`] = o;
   }
 
   let currentPeriod = 0;
@@ -185,6 +204,34 @@ module.exports = async function handler(req, res) {
     };
   });
 
+  const weekClasses = PERIOD_TIMES.map((pt, idx) => {
+    const cols = [];
+    for (let d = 1; d <= 5; d++) {
+      const dList = SCHOOL_CLASSES[d] || [];
+      let item = dList[idx] ?? null;
+      if (item === "DYNAMIC_WED_P8") {
+        item = isOddWeek
+          ? { subj: "國文", teacher: "方獻儀" }
+          : { subj: "英文", teacher: "林玠薰" };
+      }
+      const ov = weekOverrideMap[`${weekDates[d]}_p${pt.num}`];
+      const subj = ov ? ov.subj : item ? item.subj : "";
+      cols.push({
+        day: d,
+        subj,
+        isOverridden: Boolean(ov),
+        isCurrent: d === dayOfWeek && pt.num === currentPeriod,
+        isToday: d === dayOfWeek,
+      });
+    }
+    return {
+      period: pt.num,
+      start: pt.start,
+      end: pt.end,
+      cols,
+    };
+  });
+
   return res.status(200).json({
     date: today,
     weekday,
@@ -194,6 +241,7 @@ module.exports = async function handler(req, res) {
     parityLabel: isOddWeek ? "單週" : "雙週",
     currentPeriod,
     classes,
+    weekClasses,
     overrides,
     events,
   });

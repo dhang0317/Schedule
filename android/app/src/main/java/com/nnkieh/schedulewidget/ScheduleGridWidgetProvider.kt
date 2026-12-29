@@ -41,15 +41,20 @@ class ScheduleGridWidgetProvider : AppWidgetProvider() {
         private const val WEB_URL = "https://schedule-ten-chi.vercel.app"
         private val executor = Executors.newSingleThreadExecutor()
 
-        private val ROW_IDS = intArrayOf(
-            R.id.p1_row,
-            R.id.p2_row,
-            R.id.p3_row,
-            R.id.p4_row,
-            R.id.p5_row,
-            R.id.p6_row,
-            R.id.p7_row,
-            R.id.p8_row
+        private val HEADER_IDS = intArrayOf(
+            R.id.hdr_d1, R.id.hdr_d2, R.id.hdr_d3, R.id.hdr_d4, R.id.hdr_d5
+        )
+        private val DAY_LABELS = arrayOf("週一", "週二", "週三", "週四", "週五")
+
+        private val CELL_IDS = arrayOf(
+            intArrayOf(R.id.p1_d1, R.id.p1_d2, R.id.p1_d3, R.id.p1_d4, R.id.p1_d5),
+            intArrayOf(R.id.p2_d1, R.id.p2_d2, R.id.p2_d3, R.id.p2_d4, R.id.p2_d5),
+            intArrayOf(R.id.p3_d1, R.id.p3_d2, R.id.p3_d3, R.id.p3_d4, R.id.p3_d5),
+            intArrayOf(R.id.p4_d1, R.id.p4_d2, R.id.p4_d3, R.id.p4_d4, R.id.p4_d5),
+            intArrayOf(R.id.p5_d1, R.id.p5_d2, R.id.p5_d3, R.id.p5_d4, R.id.p5_d5),
+            intArrayOf(R.id.p6_d1, R.id.p6_d2, R.id.p6_d3, R.id.p6_d4, R.id.p6_d5),
+            intArrayOf(R.id.p7_d1, R.id.p7_d2, R.id.p7_d3, R.id.p7_d4, R.id.p7_d5),
+            intArrayOf(R.id.p8_d1, R.id.p8_d2, R.id.p8_d3, R.id.p8_d4, R.id.p8_d5)
         )
 
         private fun updateAll(
@@ -73,10 +78,11 @@ class ScheduleGridWidgetProvider : AppWidgetProvider() {
             )
 
             executor.execute {
-                var dateText = "無法連線"
                 var parityText = "--"
-                val rows = Array(8) { idx -> "${idx + 1}  --" }
-                val isCurrentFlags = BooleanArray(8) { false }
+                var todayDow = -1
+                val cellText = Array(8) { Array(5) { "—" } }
+                val cellCurrent = Array(8) { BooleanArray(5) { false } }
+                val cellOverride = Array(8) { BooleanArray(5) { false } }
 
                 try {
                     val conn = (URL(API_URL).openConnection() as HttpURLConnection).apply {
@@ -88,28 +94,23 @@ class ScheduleGridWidgetProvider : AppWidgetProvider() {
                     conn.disconnect()
 
                     val json = JSONObject(body)
-                    val date = json.optString("date", "")
-                    val weekday = json.optString("weekday", "")
-                    val nowTime = json.optString("nowTime", "")
                     parityText = json.optString("parityLabel", "單週")
-                    dateText = "$date $weekday · $nowTime".trim()
+                    todayDow = json.optInt("dayOfWeek", -1)
 
-                    val classes = json.optJSONArray("classes")
-                    if (classes != null) {
-                        for (i in 0 until minOf(classes.length(), 8)) {
-                            val c = classes.getJSONObject(i)
-                            val p = c.optInt("period", i + 1)
-                            val start = c.optString("start", "")
-                            val subj = c.optString("subj", "").ifEmpty { "—" }
-                            val teacher = c.optString("teacher", "")
-                            val isCurrent = c.optBoolean("isCurrent", false)
-                            val isOverridden = c.optBoolean("isOverridden", false)
-
-                            val mark = if (isCurrent) "● " else ""
-                            val ovMark = if (isOverridden) " [調]" else ""
-                            val tStr = if (teacher.isNotEmpty()) "  $teacher" else ""
-                            rows[i] = "$mark$p  $start  $subj$ovMark$tStr"
-                            isCurrentFlags[i] = isCurrent
+                    val week = json.optJSONArray("weekClasses")
+                    if (week != null) {
+                        for (p in 0 until minOf(week.length(), 8)) {
+                            val rowObj = week.getJSONObject(p)
+                            val cols = rowObj.optJSONArray("cols") ?: continue
+                            for (d in 0 until minOf(cols.length(), 5)) {
+                                val cell = cols.getJSONObject(d)
+                                val subj = cell.optString("subj", "").ifEmpty { "—" }
+                                val isCurr = cell.optBoolean("isCurrent", false)
+                                val isOv = cell.optBoolean("isOverridden", false)
+                                cellText[p][d] = if (isOv) "$subj*" else subj
+                                cellCurrent[p][d] = isCurr
+                                cellOverride[p][d] = isOv
+                            }
                         }
                     }
                 } catch (_: Exception) {
@@ -118,19 +119,41 @@ class ScheduleGridWidgetProvider : AppWidgetProvider() {
 
                 for (widgetId in appWidgetIds) {
                     val views = RemoteViews(context.packageName, R.layout.widget_schedule_grid).apply {
-                        setTextViewText(R.id.grid_date, dateText)
                         setTextViewText(R.id.grid_parity, parityText)
                         setOnClickPendingIntent(R.id.grid_root, openPending)
                         setOnClickPendingIntent(R.id.grid_refresh, refreshPending)
 
-                        for (i in 0 until 8) {
-                            setTextViewText(ROW_IDS[i], rows[i])
-                            if (isCurrentFlags[i]) {
-                                setInt(ROW_IDS[i], "setBackgroundResource", R.drawable.row_current_bg)
-                                setTextColor(ROW_IDS[i], Color.parseColor("#000000"))
-                            } else {
-                                setInt(ROW_IDS[i], "setBackgroundColor", Color.TRANSPARENT)
-                                setTextColor(ROW_IDS[i], Color.parseColor("#D8D8D8"))
+                        for (d in 0 until 5) {
+                            val isToday = (d + 1) == todayDow
+                            setTextViewText(HEADER_IDS[d], if (isToday) "${DAY_LABELS[d]} •" else DAY_LABELS[d])
+                            setTextColor(
+                                HEADER_IDS[d],
+                                if (isToday) Color.parseColor("#FFFFFF") else Color.parseColor("#8A8A8A")
+                            )
+                        }
+
+                        for (p in 0 until 8) {
+                            for (d in 0 until 5) {
+                                val id = CELL_IDS[p][d]
+                                setTextViewText(id, cellText[p][d])
+                                when {
+                                    cellCurrent[p][d] -> {
+                                        setInt(id, "setBackgroundResource", R.drawable.row_current_bg)
+                                        setTextColor(id, Color.parseColor("#000000"))
+                                    }
+                                    cellOverride[p][d] -> {
+                                        setInt(id, "setBackgroundColor", Color.parseColor("#1A1A1A"))
+                                        setTextColor(id, Color.parseColor("#FFFFFF"))
+                                    }
+                                    else -> {
+                                        setInt(id, "setBackgroundColor", Color.TRANSPARENT)
+                                        setTextColor(
+                                            id,
+                                            if (cellText[p][d] == "—") Color.parseColor("#3A3A3A")
+                                            else Color.parseColor("#D8D8D8")
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

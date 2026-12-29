@@ -38,6 +38,26 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  const staticFiles = {
+    '/manifest.json': { file: 'manifest.json', type: 'application/manifest+json; charset=utf-8' },
+    '/sw.js': { file: 'sw.js', type: 'application/javascript; charset=utf-8' },
+    '/icon-192.png': { file: 'icon-192.png', type: 'image/png' },
+    '/icon-512.png': { file: 'icon-512.png', type: 'image/png' },
+  };
+  if (staticFiles[urlPath]) {
+    const entry = staticFiles[urlPath];
+    fs.readFile(path.join(__dirname, entry.file), (err, data) => {
+      if (err) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Not Found');
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': entry.type, 'Cache-Control': 'public, max-age=3600' });
+      res.end(data);
+    });
+    return;
+  }
+
   if (urlPath === '/api/today') {
     todayHandler(req, createResAdapter(res)).catch((err) => {
       if (!res.headersSent) {

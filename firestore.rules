@@ -2,8 +2,7 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Allow reading and updating the shared schedule parity toggle only,
-    // with strict schema validation and no unexpected fields.
+    // Shared schedule parity toggle (odd/even week)
     match /settings/schedule {
       allow read: if true;
       allow create, update: if request.resource.data.keys().hasOnly(['isOddWeek', 'updatedAt'])
@@ -12,6 +11,20 @@ service cloud.firestore {
             || (request.resource.data.updatedAt is string
                 && request.resource.data.updatedAt.size() <= 40));
       allow delete: if false;
+    }
+
+    // Temporary schedule events managed via MCP / web app
+    match /temp_events/{eventId} {
+      allow read: if true;
+      allow create, update: if request.resource.data.keys().hasOnly(['date', 'start', 'end', 'title', 'sub', 'tag', 'createdAt'])
+        && request.resource.data.date is string
+        && request.resource.data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && request.resource.data.start is string
+        && request.resource.data.start.matches('^\\d{2}:\\d{2}$')
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 100;
+      allow delete: if true;
     }
 
     // Deny access to all other documents by default.

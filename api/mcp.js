@@ -126,7 +126,7 @@ async function handleToolCall(name, args = {}) {
   return { isError: true, content: [{ type: "text", text: `未知的工具：${name}` }] };
 }
 
-export default async function handler(req, res) {
+module.exports = async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, Accept, Mcp-Session-Id");

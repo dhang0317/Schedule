@@ -1,14 +1,59 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const mcpHandler = require('./api/mcp.js');
 
 const port = Number(process.env.PORT) || 8080;
 const indexPath = path.join(__dirname, 'index.html');
 
+function createResAdapter(res) {
+  let statusCode = 200;
+  res.status = (code) => {
+    statusCode = code;
+    res.statusCode = code;
+    return res;
+  };
+  res.json = (data) => {
+    res.writeHead(statusCode, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify(data));
+    return res;
+  };
+  const origEnd = res.end.bind(res);
+  res.end = (chunk, encoding, cb) => {
+    if (!res.headersSent) {
+      res.writeHead(statusCode);
+    }
+    return origEnd(chunk, encoding, cb);
+  };
+  return res;
+}
+
 const server = http.createServer((req, res) => {
-  if (req.url === '/healthz') {
+  const urlPath = (req.url || '/').split('?')[0];
+
+  if (urlPath === '/healthz') {
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('ok');
+    return;
+  }
+
+  if (urlPath === '/api/mcp') {
+    const chunks = [];
+    req.on('data', (chunk) => chunks.push(chunk));
+    req.on('end', async () => {
+      try {
+        const raw = Buffer.concat(chunks).toString('utf8');
+        if (raw) {
+          req.body = JSON.parse(raw);
+        }
+        await mcpHandler(req, createResAdapter(res));
+      } catch (err) {
+        if (!res.headersSent) {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ error: String(err.message || err) }));
+        }
+      }
+    });
     return;
   }
 

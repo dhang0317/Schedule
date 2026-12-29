@@ -953,10 +953,38 @@
         return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
       }
 
+      let remoteTempEvents = [];
+      let remoteOverrides = [];
+
+      function getDateStringForDayIndex(dayIndex) {
+        const now = new Date();
+        const taipeiStr = new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'Asia/Taipei',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit'
+        }).format(now);
+        const [y, m, d] = taipeiStr.split('-').map(Number);
+        const base = new Date(Date.UTC(y, m - 1, d));
+        const currentDay = base.getUTCDay();
+        // Map Sun(0)->7 so Mon(1)-Sun(7) stays within the current week
+        const currMonOffset = currentDay === 0 ? 7 : currentDay;
+        const targetMonOffset = dayIndex === 0 ? 7 : dayIndex;
+        const diff = targetMonOffset - currMonOffset;
+        base.setUTCDate(base.getUTCDate() + diff);
+        const yy = base.getUTCFullYear();
+        const mm = String(base.getUTCMonth() + 1).padStart(2, '0');
+        const dd = String(base.getUTCDate()).padStart(2, '0');
+        return yy + '-' + mm + '-' + dd;
+      }
+
       function buildTimeline(dayIndex) {
+        const targetDate = getDateStringForDayIndex(dayIndex);
+        let items;
+
         // Saturday
         if (dayIndex === 6) {
-          return [
+          items = [
             { start: '06:00', end: '', title: '起床', sub: '', tag: '晨間', subtle: true },
             { start: '07:10', end: '', title: '搭公車出門', sub: '', tag: '交通' },
             { start: '08:00', end: '', title: '星巴克', sub: '', tag: '讀書' },
@@ -964,56 +992,91 @@
             { start: '18:45', end: '', title: '搭公車返家', sub: '', tag: '交通' },
             { start: '19:00', end: '', title: '到家', sub: '', tag: '作息', milestone: true }
           ];
-        }
-
-        // Sunday
-        if (dayIndex === 0) {
-          return [
+        } else if (dayIndex === 0) {
+          // Sunday
+          items = [
             { start: '06:00', end: '', title: '起床', sub: '', tag: '晨間', subtle: true },
             { start: '07:10', end: '', title: '搭公車出門', sub: '', tag: '交通' },
             { start: '08:00', end: '', title: '星巴克', sub: '', tag: '讀書' },
             { start: '18:45', end: '', title: '搭公車返家', sub: '', tag: '交通' },
             { start: '19:00', end: '', title: '到家', sub: '', tag: '作息', milestone: true }
           ];
+        } else {
+          // Weekdays (Mon-Fri)
+          const c = SCHOOL_CLASSES[dayIndex];
+          items = [
+            { start: '06:00', end: '', title: '起床', sub: '', tag: '晨間', subtle: true },
+            { start: '06:20', end: '', title: '開始整理', sub: '', tag: '晨間', subtle: true },
+            { start: '06:45', end: '', title: '出門', sub: '', tag: '晨間', subtle: true },
+            { start: '08:05', end: '08:55', title: c[0].subj, sub: c[0].teacher, tag: '第一節', period: 1 },
+            { start: '09:05', end: '09:55', title: c[1].subj, sub: c[1].teacher, tag: '第二節', period: 2 },
+            { start: '10:15', end: '11:05', title: c[2].subj, sub: c[2].teacher, tag: '第三節', period: 3 },
+            { start: '11:15', end: '12:05', title: c[3].subj, sub: c[3].teacher, tag: '第四節', period: 4 },
+            { start: '12:05', end: '13:10', title: '午休', sub: '', tag: '午休', subtle: true },
+            { start: '13:10', end: '14:00', title: c[4].subj, sub: c[4].teacher, tag: '第五節', period: 5 },
+            { start: '14:10', end: '15:00', title: c[5].subj, sub: c[5].teacher, tag: '第六節', period: 6 },
+            { start: '15:10', end: '16:00', title: c[6].subj, sub: c[6].teacher, tag: '第七節', period: 7 }
+          ];
+
+          if (dayIndex === 1) {
+            items.push({ start: '17:32', end: '17:46', title: '火車', sub: '', tag: '交通' });
+            items.push({ start: '18:00', end: '21:30', title: '物理補習', sub: '', tag: '補習' });
+            items.push({ start: '22:30', end: '', title: '到家', sub: '', tag: '作息', milestone: true });
+          } else if (dayIndex === 2) {
+            items.push({ start: '16:10', end: '17:00', title: c[7].subj, sub: c[7].teacher, tag: '第八節', period: 8 });
+            items.push({ start: '21:30', end: '', title: '到家', sub: '', tag: '作息', milestone: true });
+          } else if (dayIndex === 3) {
+            const p8 = getWedP8();
+            items.push({ start: '16:10', end: '17:00', title: p8.subj, sub: p8.teacher, tag: '第八節 · ' + p8.label, period: 8 });
+            items.push({ start: '17:00', end: '18:00', title: 'IBST', sub: '', tag: '社團' });
+            items.push({ start: '18:00', end: '21:00', title: '數學補習', sub: '', tag: '補習' });
+            items.push({ start: '22:00', end: '', title: '到家', sub: '', tag: '作息', milestone: true });
+          } else if (dayIndex === 4) {
+            items.push({ start: '21:30', end: '', title: '到家', sub: '', tag: '作息', milestone: true });
+          } else if (dayIndex === 5) {
+            items.push({ start: '16:10', end: '17:00', title: c[7].subj, sub: c[7].teacher, tag: '第八節', period: 8 });
+            items.push({ start: '17:10', end: '', title: '綠 3 公車', sub: '', tag: '交通' });
+            items.push({ start: '19:00', end: '21:00', title: '英文補習', sub: '', tag: '補習' });
+            items.push({ start: '22:00', end: '', title: '到家', sub: '', tag: '作息', milestone: true });
+          }
         }
 
-        // Weekdays (Mon-Fri)
-        const c = SCHOOL_CLASSES[dayIndex];
-        const items = [
-          { start: '06:00', end: '', title: '起床', sub: '', tag: '晨間', subtle: true },
-          { start: '06:20', end: '', title: '開始整理', sub: '', tag: '晨間', subtle: true },
-          { start: '06:45', end: '', title: '出門', sub: '', tag: '晨間', subtle: true },
-          { start: '08:05', end: '08:55', title: c[0].subj, sub: c[0].teacher, tag: '第一節' },
-          { start: '09:05', end: '09:55', title: c[1].subj, sub: c[1].teacher, tag: '第二節' },
-          { start: '10:15', end: '11:05', title: c[2].subj, sub: c[2].teacher, tag: '第三節' },
-          { start: '11:15', end: '12:05', title: c[3].subj, sub: c[3].teacher, tag: '第四節' },
-          { start: '12:05', end: '13:10', title: '午休', sub: '', tag: '午休', subtle: true },
-          { start: '13:10', end: '14:00', title: c[4].subj, sub: c[4].teacher, tag: '第五節' },
-          { start: '14:10', end: '15:00', title: c[5].subj, sub: c[5].teacher, tag: '第六節' },
-          { start: '15:10', end: '16:00', title: c[6].subj, sub: c[6].teacher, tag: '第七節' }
-        ];
-
-        if (dayIndex === 1) {
-          items.push({ start: '17:32', end: '17:46', title: '火車', sub: '', tag: '交通' });
-          items.push({ start: '18:00', end: '21:30', title: '物理補習', sub: '', tag: '補習' });
-          items.push({ start: '22:30', end: '', title: '到家', sub: '', tag: '作息', milestone: true });
-        } else if (dayIndex === 2) {
-          items.push({ start: '16:10', end: '17:00', title: c[7].subj, sub: c[7].teacher, tag: '第八節' });
-          items.push({ start: '21:30', end: '', title: '到家', sub: '', tag: '作息', milestone: true });
-        } else if (dayIndex === 3) {
-          const p8 = getWedP8();
-          items.push({ start: '16:10', end: '17:00', title: p8.subj, sub: p8.teacher, tag: '第八節 · ' + p8.label });
-          items.push({ start: '17:00', end: '18:00', title: 'IBST', sub: '', tag: '社團' });
-          items.push({ start: '18:00', end: '21:00', title: '數學補習', sub: '', tag: '補習' });
-          items.push({ start: '22:00', end: '', title: '到家', sub: '', tag: '作息', milestone: true });
-        } else if (dayIndex === 4) {
-          items.push({ start: '21:30', end: '', title: '到家', sub: '', tag: '作息', milestone: true });
-        } else if (dayIndex === 5) {
-          items.push({ start: '16:10', end: '17:00', title: c[7].subj, sub: c[7].teacher, tag: '第八節' });
-          items.push({ start: '17:10', end: '', title: '綠 3 公車', sub: '', tag: '交通' });
-          items.push({ start: '19:00', end: '21:00', title: '英文補習', sub: '', tag: '補習' });
-          items.push({ start: '22:00', end: '', title: '到家', sub: '', tag: '作息', milestone: true });
+        // Apply MCP class overrides for targetDate
+        const dayOverrides = remoteOverrides.filter(function (o) { return o.date === targetDate; });
+        if (dayOverrides.length > 0) {
+          const ovMap = {};
+          dayOverrides.forEach(function (o) { ovMap[String(o.period)] = o; });
+          items = items.map(function (it) {
+            if (it.period && ovMap[String(it.period)]) {
+              const ov = ovMap[String(it.period)];
+              return {
+                start: it.start,
+                end: it.end,
+                title: ov.subj,
+                sub: ov.teacher || ov.note || '',
+                tag: '調課 · 第' + it.period + '節',
+                period: it.period
+              };
+            }
+            return it;
+          });
         }
+
+        // Merge MCP temp_events for targetDate
+        const dayEvents = remoteTempEvents.filter(function (e) { return e.date === targetDate; });
+        dayEvents.forEach(function (e) {
+          items.push({
+            start: e.start || '00:00',
+            end: e.end || '',
+            title: e.title || '',
+            sub: e.sub || '',
+            tag: e.tag || '臨時'
+          });
+        });
+
+        items.sort(function (a, b) {
+          return toMinutes(a.start) - toMinutes(b.start);
+        });
 
         return items;
       }
@@ -1045,6 +1108,21 @@
 
       window.applyRemoteParity = function (odd) {
         setParity(Boolean(odd), true);
+      };
+
+      window.applyRemoteEvents = function (events) {
+        remoteTempEvents = Array.isArray(events) ? events : [];
+        if (currentView === 'day') {
+          renderDayView();
+        }
+      };
+
+      window.applyRemoteOverrides = function (overrides) {
+        remoteOverrides = Array.isArray(overrides) ? overrides : [];
+        renderWeekView();
+        if (currentView === 'day') {
+          renderDayView();
+        }
       };
 
       function renderWeekView() {
@@ -1319,7 +1397,7 @@
   </script>
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
-    import { getFirestore, doc, onSnapshot, setDoc } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+    import { getFirestore, doc, collection, onSnapshot, setDoc } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyAnWHMlr09zRnpCQ8VmfIubAh_wc162Uik",
@@ -1357,6 +1435,30 @@
       }
     }, function (err) {
       console.warn("Firestore listener error:", err);
+    });
+
+    onSnapshot(collection(db, "temp_events"), function (snap) {
+      const list = [];
+      snap.forEach(function (d) {
+        list.push(Object.assign({ id: d.id }, d.data()));
+      });
+      if (typeof window.applyRemoteEvents === "function") {
+        window.applyRemoteEvents(list);
+      }
+    }, function (err) {
+      console.warn("Firestore temp_events listener error:", err);
+    });
+
+    onSnapshot(collection(db, "schedule_overrides"), function (snap) {
+      const list = [];
+      snap.forEach(function (d) {
+        list.push(Object.assign({ id: d.id }, d.data()));
+      });
+      if (typeof window.applyRemoteOverrides === "function") {
+        window.applyRemoteOverrides(list);
+      }
+    }, function (err) {
+      console.warn("Firestore schedule_overrides listener error:", err);
     });
   </script>
   <script>

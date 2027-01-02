@@ -8,8 +8,8 @@ const SCHOOL_CLASSES = {
     { subj: "物理", teacher: "蔡汶鴻" },
     { subj: "國防", teacher: "黃柏翔" },
     { subj: "英文", teacher: "林玠薰" },
-    { subj: "團體活動", teacher: "林玠薰" },
-    { subj: "團體活動", teacher: "" },
+    "DYNAMIC_MON_GROUP",
+    "DYNAMIC_MON_GROUP",
     null,
   ],
   2: [
@@ -54,7 +54,7 @@ const SCHOOL_CLASSES = {
   ],
 };
 
-const PERIOD_TIMES = [
+const DEFAULT_PERIOD_TIMES = [
   { num: 1, start: "08:05", end: "08:55" },
   { num: 2, start: "09:05", end: "09:55" },
   { num: 3, start: "10:15", end: "11:05" },
@@ -66,8 +66,21 @@ const PERIOD_TIMES = [
 ];
 
 function toMin(hhmm) {
-  const [h, m] = hhmm.split(":").map(Number);
+  const [h, m] = String(hhmm || "00:00").split(":").map(Number);
   return h * 60 + m;
+}
+
+function getGroupActivityForMonday(mondayDateStr, cfg) {
+  const ga = (cfg && cfg.groupActivity) || {};
+  if (ga.enabled === false) return "團體活動";
+  const anchorStr = ga.anchorMonday || "2027-01-04";
+  const anchorLabel = ga.anchorLabel || "社團";
+  const altLabel = ga.alternateLabel || "集會";
+  const [ay, am, ad] = anchorStr.split("-").map(Number);
+  const [my, mm, md] = mondayDateStr.split("-").map(Number);
+  const diffDays = Math.round((Date.UTC(my, mm - 1, md) - Date.UTC(ay, am - 1, ad)) / 86400000);
+  const diffWeeks = Math.floor(diffDays / 7);
+  return Math.abs(diffWeeks) % 2 === 0 ? anchorLabel : altLabel;
 }
 
 function getTaipeiNow() {
@@ -118,6 +131,20 @@ module.exports = async function handler(req, res) {
   let isOddWeek = true;
   let events = [];
   let overrides = [];
+  let appConfig = {};
+
+  try {
+    const cRes = await fetch(`${BASE_URL}/settings/config`);
+    if (cRes.ok) {
+      const cDoc = fromDoc(await cRes.json());
+      if (cDoc.json) appConfig = JSON.parse(cDoc.json);
+    }
+  } catch (_) {}
+
+  const mode = appConfig.mode || "normal";
+  const periodTimes = Array.isArray(appConfig.periodTimes) && appConfig.periodTimes.length === 8
+    ? appConfig.periodTimes.map((pt, i) => ({ num: Number(pt.num || i + 1), start: pt.start, end: pt.end }))
+    : DEFAULT_PERIOD_TIMES;
 
   try {
     const sRes = await fetch(`${BASE_URL}/settings/schedule`);
@@ -152,6 +179,8 @@ module.exports = async function handler(req, res) {
     weekDates[d] = `${yy}-${mm}-${dd}`;
   }
 
+  const mondayGroupLabel = getGroupActivityForMonday(weekDates[1], appConfig);
+
   let allOverrides = [];
   try {
     const oRes = await fetch(`${BASE_URL}/schedule_overrides?pageSize=100`);
@@ -163,33 +192,37 @@ module.exports = async function handler(req, res) {
   } catch (_) {}
 
   const overrideMap = {};
-  for (const o of overrides) {
-    overrideMap[String(o.period)] = o;
-  }
+  for (const o of overrides) overrideMap[String(o.period)] = o;
 
   const weekOverrideMap = {};
-  for (const o of allOverrides) {
-    weekOverrideMap[`${o.date}_p${o.period}`] = o;
-  }
+  for (const o of allOverrides) weekOverrideMap[`${o.date}_p${o.period}`] = o;
 
   let currentPeriod = 0;
-  for (const pt of PERIOD_TIMES) {
-    if (nowMin >= toMin(pt.start) && nowMin < toMin(pt.end)) {
-      currentPeriod = pt.num;
-      break;
+  if (mode !== "vacation") {
+    for (const pt of periodTimes) {
+      if (nowMin >= toMin(pt.start) && nowMin < toMin(pt.end)) {
+        currentPeriod = pt.num;
+        break;
+      }
     }
   }
 
-  const baseList = SCHOOL_CLASSES[dayOfWeek] || [];
-  const classes = PERIOD_TIMES.map((pt, idx) => {
-    let item = baseList[idx] ?? null;
+  const resolveItem = (item, idx) => {
     if (item === "DYNAMIC_WED_P8") {
-      item = isOddWeek
+      return isOddWeek
         ? { subj: "國文", teacher: "方獻儀" }
         : { subj: "英文", teacher: "林玠薰" };
     }
+    if (item === "DYNAMIC_MON_GROUP") {
+      return { subj: mondayGroupLabel, teacher: idx === 5 ? "林玠薰" : "" };
+    }
+    return item;
+  };
+
+  const baseList = mode === "vacation" ? [] : (SCHOOL_CLASSES[dayOfWeek] || []);
+  const classes = periodTimes.map((pt, idx) => {
+    const item = resolveItem(baseList[idx] ?? null, idx);
     const ov = overrideMap[String(pt.num)];
-    const isOverridden = Boolean(ov);
     const subj = ov ? ov.subj : item ? item.subj : "";
     const teacher = ov ? (ov.teacher || "") : item ? (item.teacher || "") : "";
     return {
@@ -198,22 +231,17 @@ module.exports = async function handler(req, res) {
       end: pt.end,
       subj,
       teacher,
-      isOverridden,
+      isOverridden: Boolean(ov),
       isCurrent: pt.num === currentPeriod,
       note: ov ? (ov.note || "") : "",
     };
   });
 
-  const weekClasses = PERIOD_TIMES.map((pt, idx) => {
+  const weekClasses = periodTimes.map((pt, idx) => {
     const cols = [];
     for (let d = 1; d <= 5; d++) {
-      const dList = SCHOOL_CLASSES[d] || [];
-      let item = dList[idx] ?? null;
-      if (item === "DYNAMIC_WED_P8") {
-        item = isOddWeek
-          ? { subj: "國文", teacher: "方獻儀" }
-          : { subj: "英文", teacher: "林玠薰" };
-      }
+      const dList = mode === "vacation" ? [] : (SCHOOL_CLASSES[d] || []);
+      const item = resolveItem(dList[idx] ?? null, idx);
       const ov = weekOverrideMap[`${weekDates[d]}_p${pt.num}`];
       const subj = ov ? ov.subj : item ? item.subj : "";
       cols.push({
@@ -224,12 +252,7 @@ module.exports = async function handler(req, res) {
         isToday: d === dayOfWeek,
       });
     }
-    return {
-      period: pt.num,
-      start: pt.start,
-      end: pt.end,
-      cols,
-    };
+    return { period: pt.num, start: pt.start, end: pt.end, cols };
   });
 
   return res.status(200).json({
@@ -237,8 +260,10 @@ module.exports = async function handler(req, res) {
     weekday,
     nowTime,
     dayOfWeek,
+    mode,
     isOddWeek,
-    parityLabel: isOddWeek ? "單週" : "雙週",
+    parityLabel: mode === "vacation" ? (appConfig.vacationLabel || "寒暑假") : (isOddWeek ? "單週" : "雙週"),
+    mondayGroupLabel,
     currentPeriod,
     classes,
     weekClasses,

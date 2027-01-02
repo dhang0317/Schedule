@@ -13,6 +13,11 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Full app config managed by MCP & settings UI (theme, layout, lines, mode, notifications, schedules)
+    match /settings/config {
+      allow read, write: if true;
+    }
+
     // Temporary schedule events managed via MCP / web app
     match /temp_events/{eventId} {
       allow read: if true;

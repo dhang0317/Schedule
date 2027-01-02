@@ -26,6 +26,14 @@
       --text-muted: #5A5A5A;
       --accent: #FFFFFF;
       --accent-soft: #1F1F1F;
+      --border-width: 1px;
+      --line-width: 1px;
+      --radius: 10px;
+      --card-radius: 6px;
+      --gap: 6px;
+      --pad-x: 6px;
+      --font-scale: 1;
+      --dot-size: 5px;
       --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
     }
 
@@ -1230,14 +1238,15 @@
     </header>
 
     <!-- Mode Switcher -->
-    <nav class="mode-tabs" aria-label="檢視切換">
-      <button type="button" class="mode-tab active" id="tab-month">月曆</button>
-      <button type="button" class="mode-tab" id="tab-week">課表</button>
+    <nav class="mode-tabs" style="grid-template-columns: 1fr 1fr 1fr auto;" aria-label="檢視切換">
+      <button type="button" class="mode-tab active" id="tab-week">課表</button>
+      <button type="button" class="mode-tab" id="tab-month">月曆</button>
       <button type="button" class="mode-tab" id="tab-day">單日</button>
+      <button type="button" class="mode-tab" id="btn-open-settings" style="padding: 0 10px;" aria-label="通知與模式設定" title="通知與模式設定">⚙</button>
     </nav>
 
     <!-- View 0: Formal Month Calendar -->
-    <main id="view-month" class="view-section active" aria-label="月曆行事曆">
+    <main id="view-month" class="view-section" aria-label="月曆行事曆">
       <div class="sub-nav">
         <div class="sub-nav-title tabular">
           <span id="cal-month-title">2027 年 1 月</span>
@@ -1279,7 +1288,7 @@
     </main>
 
     <!-- View 1: Weekly Matrix Overview -->
-    <main id="view-week" class="view-section" aria-label="整週課表">
+    <main id="view-week" class="view-section active" aria-label="整週課表">
       <div class="sub-nav">
         <div class="sub-nav-title tabular">
           <span id="week-range-title">--</span>
@@ -1377,6 +1386,71 @@
     </form>
   </div>
 
+  <!-- Settings & Notifications Modal -->
+  <div class="modal-backdrop" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span class="modal-title" id="settings-title">模式與通知設定</span>
+        <button type="button" class="nav-btn arrow-btn" id="btn-settings-close" aria-label="關閉">×</button>
+      </div>
+
+      <div class="modal-field">
+        <span class="modal-label">目前模式</span>
+        <div class="seg-group" style="display:grid;grid-template-columns:1fr 1fr 1fr;width:100%;">
+          <button type="button" class="seg-btn active" data-mode="normal">平常</button>
+          <button type="button" class="seg-btn" data-mode="vacation">寒暑假</button>
+          <button type="button" class="seg-btn" data-mode="exam">段考</button>
+        </div>
+      </div>
+
+      <div class="modal-field">
+        <span class="modal-label">通知提醒（同步至 Firestore）</span>
+        <label class="modal-check">
+          <input type="checkbox" id="notif-enabled" />
+          <span>開啟瀏覽器通知提醒</span>
+        </label>
+        <div class="modal-row" style="margin-top:4px;">
+          <div class="modal-field">
+            <label class="modal-label" for="notif-lead">提前幾分鐘提醒</label>
+            <select class="modal-input tabular" id="notif-lead">
+              <option value="0">準時 (0 分)</option>
+              <option value="5">提前 5 分鐘</option>
+              <option value="10">提前 10 分鐘</option>
+              <option value="15">提前 15 分鐘</option>
+              <option value="30">提前 30 分鐘</option>
+            </select>
+          </div>
+          <div class="modal-field">
+            <label class="modal-label">權限</label>
+            <button type="button" class="nav-btn" id="btn-notif-perm" style="height:34px;width:100%;">請求權限</button>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px;">
+          <label class="modal-check"><input type="checkbox" id="notif-classes" checked /><span>上課節次</span></label>
+          <label class="modal-check"><input type="checkbox" id="notif-temp" checked /><span>臨時行程</span></label>
+          <label class="modal-check"><input type="checkbox" id="notif-cram" checked /><span>補習/社團</span></label>
+          <label class="modal-check"><input type="checkbox" id="notif-allday" checked /><span>整日提醒</span></label>
+        </div>
+        <div class="modal-row" style="margin-top:4px;">
+          <div class="modal-field">
+            <label class="modal-label" for="notif-quiet-start">靜音開始</label>
+            <input class="modal-input tabular" id="notif-quiet-start" type="time" value="23:00" />
+          </div>
+          <div class="modal-field">
+            <label class="modal-label" for="notif-quiet-end">靜音結束</label>
+            <input class="modal-input tabular" id="notif-quiet-end" type="time" value="06:00" />
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-actions" style="justify-content:space-between;">
+        <button type="button" class="nav-btn" id="btn-notif-test">測試通知</button>
+        <button type="button" class="nav-btn btn-primary" id="btn-settings-save">儲存設定</button>
+      </div>
+    </div>
+  </div>
+  <style id="mcp-custom-css"></style>
+
   <script>
     document.addEventListener('DOMContentLoaded', function () {
       const STORAGE_KEY_PARITY = 'nnkieh213_wed_p8_is_odd';
@@ -1464,17 +1538,109 @@
       const initialToday = getTaipeiTodayStr();
       const initialParts = parseDateStr(initialToday);
 
-      let currentView = 'month';
-      let lastListView = 'month';
+      let currentView = 'week';
+      let lastListView = 'week';
       let selectedDate = initialToday;
       let calYear = initialParts.y;
       let calMonth = initialParts.m - 1; // 0-based
       let weekStartDate = getMondayOfDate(initialToday);
+      let userHasNavigated = false;
+
+      let appConfig = {
+        mode: 'normal',
+        defaultView: 'week',
+        vacationLabel: '寒暑假',
+        examLabel: '段考倒數',
+        examDate: EXAM_DATE_STR,
+        groupActivity: {
+          enabled: true,
+          anchorMonday: '2027-01-04',
+          anchorLabel: '社團',
+          alternateLabel: '集會'
+        },
+        theme: {},
+        layout: {},
+        notifications: {
+          enabled: false,
+          leadMinutes: 5,
+          notifyClasses: true,
+          notifyTempEvents: true,
+          notifyCram: true,
+          notifyAllDay: true,
+          quietStart: '23:00',
+          quietEnd: '06:00'
+        },
+        vacationSchedule: [
+          { start: '08:30', end: '', title: '起床', sub: '', tag: '假日', subtle: true },
+          { start: '10:00', end: '12:00', title: '自主複習 / 興趣', sub: '', tag: '假期' },
+          { start: '14:00', end: '17:00', title: '自由時間', sub: '', tag: '假期' }
+        ],
+        customCss: ''
+      };
+
+      try {
+        const localNotif = window.localStorage.getItem('nnkieh213_notifications');
+        if (localNotif) {
+          appConfig.notifications = Object.assign({}, appConfig.notifications, JSON.parse(localNotif));
+        }
+      } catch (_) {}
+
+      function getGroupActivityLabel(dateStr) {
+        const ga = (appConfig && appConfig.groupActivity) || {};
+        if (ga.enabled === false) return '團體活動';
+        const mondayStr = getMondayOfDate(dateStr);
+        const anchorStr = ga.anchorMonday || '2027-01-04';
+        const anchorLabel = ga.anchorLabel || '社團';
+        const altLabel = ga.alternateLabel || '集會';
+        const diffDays = Math.round((parseDateStr(mondayStr).utc.getTime() - parseDateStr(anchorStr).utc.getTime()) / 86400000);
+        const diffWeeks = Math.floor(diffDays / 7);
+        return Math.abs(diffWeeks) % 2 === 0 ? anchorLabel : altLabel;
+      }
+
+      function applyVisualConfig(cfg) {
+        const root = document.documentElement.style;
+        const t = cfg.theme || {};
+        if (t.bg) root.setProperty('--bg', t.bg);
+        if (t.surface) root.setProperty('--surface', t.surface);
+        if (t.surfaceElevated) root.setProperty('--surface-elevated', t.surfaceElevated);
+        if (t.border) root.setProperty('--border', t.border);
+        if (t.borderStrong) root.setProperty('--border-strong', t.borderStrong);
+        if (t.textPrimary) root.setProperty('--text-primary', t.textPrimary);
+        if (t.textSecondary) root.setProperty('--text-secondary', t.textSecondary);
+        if (t.textMuted) root.setProperty('--text-muted', t.textMuted);
+        if (t.accent) root.setProperty('--accent', t.accent);
+        if (t.accentSoft) root.setProperty('--accent-soft', t.accentSoft);
+        const l = cfg.layout || {};
+        if (l.borderWidth) root.setProperty('--border-width', l.borderWidth);
+        if (l.lineWidth) root.setProperty('--line-width', l.lineWidth);
+        if (l.radius) root.setProperty('--radius', l.radius);
+        if (l.cardRadius) root.setProperty('--card-radius', l.cardRadius);
+        if (l.gap) root.setProperty('--gap', l.gap);
+        if (l.paddingX) root.setProperty('--pad-x', l.paddingX);
+        if (l.fontScale) root.setProperty('--font-scale', String(l.fontScale));
+        if (l.dotSize) root.setProperty('--dot-size', l.dotSize);
+        const cssEl = document.getElementById('mcp-custom-css');
+        if (cssEl) cssEl.textContent = cfg.customCss || '';
+      }
 
       // DOM Elements
       const tabMonth = document.getElementById('tab-month');
       const tabWeek = document.getElementById('tab-week');
       const tabDay = document.getElementById('tab-day');
+      const btnOpenSettings = document.getElementById('btn-open-settings');
+      const settingsModal = document.getElementById('settings-modal');
+      const btnSettingsClose = document.getElementById('btn-settings-close');
+      const btnSettingsSave = document.getElementById('btn-settings-save');
+      const notifEnabledEl = document.getElementById('notif-enabled');
+      const notifLeadEl = document.getElementById('notif-lead');
+      const btnNotifPerm = document.getElementById('btn-notif-perm');
+      const notifClassesEl = document.getElementById('notif-classes');
+      const notifTempEl = document.getElementById('notif-temp');
+      const notifCramEl = document.getElementById('notif-cram');
+      const notifAllDayEl = document.getElementById('notif-allday');
+      const notifQuietStartEl = document.getElementById('notif-quiet-start');
+      const notifQuietEndEl = document.getElementById('notif-quiet-end');
+      const btnNotifTest = document.getElementById('btn-notif-test');
 
       const viewMonth = document.getElementById('view-month');
       const viewWeek = document.getElementById('view-week');
@@ -1644,7 +1810,20 @@
         const dayIndex = parseDateStr(targetDate).dow;
         let items;
 
-        if (dayIndex === 6) {
+        if (appConfig.mode === 'vacation') {
+          const vac = Array.isArray(appConfig.vacationSchedule) ? appConfig.vacationSchedule : [];
+          items = vac.map(function (v) {
+            return {
+              start: v.start || '09:00',
+              end: v.end || '',
+              title: v.title || '',
+              sub: v.sub || '',
+              tag: v.tag || (appConfig.vacationLabel || '寒暑假'),
+              subtle: Boolean(v.subtle),
+              milestone: Boolean(v.milestone)
+            };
+          });
+        } else if (dayIndex === 6) {
           items = [
             { start: '06:00', end: '', title: '起床', sub: '', tag: '晨間', subtle: true },
             { start: '07:10', end: '', title: '搭公車出門', sub: '', tag: '交通' },
@@ -1663,18 +1842,37 @@
           ];
         } else {
           const c = SCHOOL_CLASSES[dayIndex];
+          const monLabel = dayIndex === 1 ? getGroupActivityLabel(targetDate) : '';
+          const resolveCls = function (entry, idx) {
+            if (entry === 'DYNAMIC_MON_GROUP') {
+              return { subj: monLabel, teacher: idx === 5 ? '林玠薰' : '' };
+            }
+            return entry || { subj: '', teacher: '' };
+          };
+          const c0 = resolveCls(c[0], 0);
+          const c1 = resolveCls(c[1], 1);
+          const c2 = resolveCls(c[2], 2);
+          const c3 = resolveCls(c[3], 3);
+          const c4 = resolveCls(c[4], 4);
+          const c5 = resolveCls(c[5], 5);
+          const c6 = resolveCls(c[6], 6);
+          const c7 = resolveCls(c[7], 7);
+          const pTimes = Array.isArray(appConfig.periodTimes) && appConfig.periodTimes.length === 8
+            ? appConfig.periodTimes
+            : PERIOD_TIMES;
+
           items = [
             { start: '06:00', end: '', title: '起床', sub: '', tag: '晨間', subtle: true },
             { start: '06:20', end: '', title: '開始整理', sub: '', tag: '晨間', subtle: true },
             { start: '06:45', end: '', title: '出門', sub: '', tag: '晨間', subtle: true },
-            { start: '08:05', end: '08:55', title: c[0].subj, sub: c[0].teacher, tag: '第一節', period: 1 },
-            { start: '09:05', end: '09:55', title: c[1].subj, sub: c[1].teacher, tag: '第二節', period: 2 },
-            { start: '10:15', end: '11:05', title: c[2].subj, sub: c[2].teacher, tag: '第三節', period: 3 },
-            { start: '11:15', end: '12:05', title: c[3].subj, sub: c[3].teacher, tag: '第四節', period: 4 },
+            { start: pTimes[0].start, end: pTimes[0].end, title: c0.subj, sub: c0.teacher, tag: '第一節', period: 1 },
+            { start: pTimes[1].start, end: pTimes[1].end, title: c1.subj, sub: c1.teacher, tag: '第二節', period: 2 },
+            { start: pTimes[2].start, end: pTimes[2].end, title: c2.subj, sub: c2.teacher, tag: '第三節', period: 3 },
+            { start: pTimes[3].start, end: pTimes[3].end, title: c3.subj, sub: c3.teacher, tag: '第四節', period: 4 },
             { start: '12:05', end: '13:10', title: '午休', sub: '', tag: '午休', subtle: true },
-            { start: '13:10', end: '14:00', title: c[4].subj, sub: c[4].teacher, tag: '第五節', period: 5 },
-            { start: '14:10', end: '15:00', title: c[5].subj, sub: c[5].teacher, tag: '第六節', period: 6 },
-            { start: '15:10', end: '16:00', title: c[6].subj, sub: c[6].teacher, tag: '第七節', period: 7 }
+            { start: pTimes[4].start, end: pTimes[4].end, title: c4.subj, sub: c4.teacher, tag: '第五節', period: 5 },
+            { start: pTimes[5].start, end: pTimes[5].end, title: c5.subj, sub: c5.teacher, tag: '第六節', period: 6 },
+            { start: pTimes[6].start, end: pTimes[6].end, title: c6.subj, sub: c6.teacher, tag: '第七節', period: 7 }
           ];
 
           if (dayIndex === 1) {
@@ -1682,18 +1880,18 @@
             items.push({ start: '18:00', end: '21:30', title: '物理補習', sub: '', tag: '補習' });
             items.push({ start: '22:30', end: '', title: '到家', sub: '', tag: '作息', milestone: true });
           } else if (dayIndex === 2) {
-            items.push({ start: '16:10', end: '17:00', title: c[7].subj, sub: c[7].teacher, tag: '第八節', period: 8 });
+            items.push({ start: pTimes[7].start, end: pTimes[7].end, title: c7.subj, sub: c7.teacher, tag: '第八節', period: 8 });
             items.push({ start: '21:30', end: '', title: '到家', sub: '', tag: '作息', milestone: true });
           } else if (dayIndex === 3) {
             const p8 = getWedP8();
-            items.push({ start: '16:10', end: '17:00', title: p8.subj, sub: p8.teacher, tag: '第八節 · ' + p8.label, period: 8 });
+            items.push({ start: pTimes[7].start, end: pTimes[7].end, title: p8.subj, sub: p8.teacher, tag: '第八節 · ' + p8.label, period: 8 });
             items.push({ start: '17:00', end: '18:00', title: 'IBST', sub: '', tag: '社團' });
             items.push({ start: '18:00', end: '21:00', title: '數學補習', sub: '', tag: '補習' });
             items.push({ start: '22:00', end: '', title: '到家', sub: '', tag: '作息', milestone: true });
           } else if (dayIndex === 4) {
             items.push({ start: '21:30', end: '', title: '到家', sub: '', tag: '作息', milestone: true });
           } else if (dayIndex === 5) {
-            items.push({ start: '16:10', end: '17:00', title: c[7].subj, sub: c[7].teacher, tag: '第八節', period: 8 });
+            items.push({ start: pTimes[7].start, end: pTimes[7].end, title: c7.subj, sub: c7.teacher, tag: '第八節', period: 8 });
             items.push({ start: '17:10', end: '', title: '綠 3 公車', sub: '', tag: '交通' });
             items.push({ start: '19:00', end: '21:00', title: '英文補習', sub: '', tag: '補習' });
             items.push({ start: '22:00', end: '', title: '到家', sub: '', tag: '作息', milestone: true });
@@ -2063,7 +2261,10 @@
             let isDynamic = false;
             let isOverridden = false;
 
-            if (ov) {
+            if (appConfig.mode === 'vacation') {
+              txt = '—';
+              isEmpty = true;
+            } else if (ov) {
               txt = ov.subj + '*';
               isOverridden = true;
             } else if (entry === null) {
@@ -2071,6 +2272,9 @@
               isEmpty = true;
             } else if (entry === 'DYNAMIC_WED_P8') {
               txt = p8.subj;
+              isDynamic = true;
+            } else if (entry === 'DYNAMIC_MON_GROUP') {
+              txt = getGroupActivityLabel(dateStr);
               isDynamic = true;
             } else {
               txt = entry.subj;
@@ -2394,15 +2598,180 @@
         }
       });
 
-      // Initial render
+      // Settings & Notifications Helpers
+      let pendingMode = appConfig.mode || 'normal';
+      const sentNotifKeys = {};
+
+      function syncSettingsModalUI() {
+        pendingMode = appConfig.mode || 'normal';
+        settingsModal.querySelectorAll('[data-mode]').forEach(function (btn) {
+          btn.classList.toggle('active', btn.getAttribute('data-mode') === pendingMode);
+        });
+        const n = appConfig.notifications || {};
+        notifEnabledEl.checked = Boolean(n.enabled);
+        notifLeadEl.value = String(n.leadMinutes ?? 5);
+        notifClassesEl.checked = n.notifyClasses !== false;
+        notifTempEl.checked = n.notifyTempEvents !== false;
+        notifCramEl.checked = n.notifyCram !== false;
+        notifAllDayEl.checked = n.notifyAllDay !== false;
+        notifQuietStartEl.value = n.quietStart || '23:00';
+        notifQuietEndEl.value = n.quietEnd || '06:00';
+        if (typeof Notification !== 'undefined') {
+          btnNotifPerm.textContent = Notification.permission === 'granted' ? '已授權' : (Notification.permission === 'denied' ? '已封鎖' : '請求權限');
+        } else {
+          btnNotifPerm.textContent = '不支援';
+        }
+      }
+
+      function isInQuietHours(nowMin, startStr, endStr) {
+        const s = toMinutes(startStr || '23:00');
+        const e = toMinutes(endStr || '06:00');
+        if (s === e) return false;
+        if (s < e) return nowMin >= s && nowMin < e;
+        return nowMin >= s || nowMin < e;
+      }
+
+      function fireBrowserNotif(title, body) {
+        if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+        try {
+          new Notification(title, { body: body, icon: '/icon-192.png?v=3' });
+        } catch (_) {}
+      }
+
+      function checkAndFireNotifications() {
+        const n = appConfig.notifications || {};
+        if (!n.enabled) return;
+        if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+
+        const todayStr = getTaipeiTodayStr();
+        const tp = getTaipeiTimeParts();
+        const nowMin = tp.h * 60 + tp.m;
+        if (isInQuietHours(nowMin, n.quietStart, n.quietEnd)) return;
+
+        const lead = Number(n.leadMinutes ?? 5);
+        const items = buildTimeline(todayStr);
+
+        items.forEach(function (it) {
+          if (it.allDay) {
+            if (!n.notifyAllDay) return;
+            const key = todayStr + '_allday_' + it.title;
+            if (nowMin === 450 && !sentNotifKeys[key]) {
+              sentNotifKeys[key] = true;
+              fireBrowserNotif('整日提醒 · ' + it.title, it.sub || todayStr);
+            }
+            return;
+          }
+          const startMin = toMinutes(it.start);
+          const triggerMin = startMin - lead;
+          if (nowMin !== triggerMin) return;
+
+          const isClass = Boolean(it.period);
+          const isTemp = Boolean(it.isTempEvent);
+          const isCram = it.tag === '補習' || it.tag === '社團';
+          if (isClass && n.notifyClasses === false) return;
+          if (isTemp && n.notifyTempEvents === false) return;
+          if (isCram && n.notifyCram === false) return;
+          if (!isClass && !isTemp && !isCram) return;
+
+          const key = todayStr + '_' + it.start + '_' + it.title;
+          if (sentNotifKeys[key]) return;
+          sentNotifKeys[key] = true;
+          const prefix = lead === 0 ? '現在開始' : (lead + ' 分鐘後');
+          fireBrowserNotif(prefix + '：' + it.title, it.start + (it.end ? '-' + it.end : '') + (it.sub ? ' · ' + it.sub : ''));
+        });
+      }
+
+      window.applyRemoteConfig = function (cfg) {
+        if (!cfg || typeof cfg !== 'object') return;
+        appConfig = Object.assign({}, appConfig, cfg, {
+          groupActivity: Object.assign({}, appConfig.groupActivity, cfg.groupActivity || {}),
+          theme: Object.assign({}, appConfig.theme, cfg.theme || {}),
+          layout: Object.assign({}, appConfig.layout, cfg.layout || {}),
+          notifications: Object.assign({}, appConfig.notifications, cfg.notifications || {})
+        });
+        applyVisualConfig(appConfig);
+        if (!userHasNavigated && cfg.defaultView && ['week', 'month', 'day'].indexOf(cfg.defaultView) >= 0) {
+          currentView = cfg.defaultView;
+          lastListView = cfg.defaultView === 'day' ? 'week' : cfg.defaultView;
+          syncModeTabs();
+        }
+        renderAllVisible();
+        updateLiveStats();
+      };
+
+      btnOpenSettings.addEventListener('click', function () {
+        syncSettingsModalUI();
+        settingsModal.classList.add('open');
+      });
+      btnSettingsClose.addEventListener('click', function () {
+        settingsModal.classList.remove('open');
+      });
+      settingsModal.addEventListener('click', function (e) {
+        if (e.target === settingsModal) settingsModal.classList.remove('open');
+      });
+      settingsModal.querySelectorAll('[data-mode]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          pendingMode = btn.getAttribute('data-mode');
+          settingsModal.querySelectorAll('[data-mode]').forEach(function (b) {
+            b.classList.toggle('active', b === btn);
+          });
+        });
+      });
+      btnNotifPerm.addEventListener('click', async function () {
+        if (typeof Notification === 'undefined') return;
+        try {
+          await Notification.requestPermission();
+        } catch (_) {}
+        syncSettingsModalUI();
+      });
+      btnNotifTest.addEventListener('click', async function () {
+        if (typeof Notification === 'undefined') return;
+        if (Notification.permission !== 'granted') {
+          try { await Notification.requestPermission(); } catch (_) {}
+        }
+        fireBrowserNotif('213 課表 · 測試通知', '通知提醒已正常運作！');
+        syncSettingsModalUI();
+      });
+      btnSettingsSave.addEventListener('click', async function () {
+        const newNotif = {
+          enabled: notifEnabledEl.checked,
+          leadMinutes: Number(notifLeadEl.value || 5),
+          notifyClasses: notifClassesEl.checked,
+          notifyTempEvents: notifTempEl.checked,
+          notifyCram: notifCramEl.checked,
+          notifyAllDay: notifAllDayEl.checked,
+          quietStart: notifQuietStartEl.value || '23:00',
+          quietEnd: notifQuietEndEl.value || '06:00'
+        };
+        appConfig.mode = pendingMode;
+        appConfig.notifications = newNotif;
+        try {
+          window.localStorage.setItem('nnkieh213_notifications', JSON.stringify(newNotif));
+        } catch (_) {}
+        if (typeof window.saveConfigToFirestore === 'function') {
+          await window.saveConfigToFirestore(appConfig);
+        }
+        settingsModal.classList.remove('open');
+        renderAllVisible();
+        updateLiveStats();
+      });
+
+      // Mark navigation so remote defaultView doesn't jump away after user clicks
+      [tabMonth, tabWeek, tabDay].forEach(function (el) {
+        el.addEventListener('click', function () { userHasNavigated = true; });
+      });
+
+      // Initial render (Default: 課表 / week)
+      applyVisualConfig(appConfig);
       syncParityUI();
       syncModeTabs();
-      renderMonthView();
+      renderWeekView();
       updateLiveStats();
 
-      // Tick every second for live countdown
+      // Tick every second for live countdown & notification check
       setInterval(function () {
         updateLiveStats();
+        checkAndFireNotifications();
         if (currentView === 'day' && selectedDate === getTaipeiTodayStr()) {
           renderDayView();
         }
@@ -2425,6 +2794,7 @@
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
     const scheduleRef = doc(db, "settings", "schedule");
+    const configRef = doc(db, "settings", "config");
 
     window.firebaseApp = app;
     window.firebaseDb = db;
@@ -2437,6 +2807,19 @@
         }, { merge: true });
       } catch (err) {
         console.warn("Firestore save failed:", err);
+      }
+    };
+
+    window.saveConfigToFirestore = async function (cfg) {
+      try {
+        await setDoc(configRef, {
+          json: JSON.stringify(cfg),
+          mode: String(cfg.mode || "normal"),
+          defaultView: String(cfg.defaultView || "week"),
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+      } catch (err) {
+        console.warn("Firestore config save failed:", err);
       }
     };
 
@@ -2477,6 +2860,19 @@
       }
     }, function (err) {
       console.warn("Firestore listener error:", err);
+    });
+
+    onSnapshot(configRef, function (snap) {
+      if (snap.exists()) {
+        const data = snap.data();
+        if (data.json && typeof window.applyRemoteConfig === "function") {
+          try {
+            window.applyRemoteConfig(JSON.parse(data.json));
+          } catch (_) {}
+        }
+      }
+    }, function (err) {
+      console.warn("Firestore config listener error:", err);
     });
 
     onSnapshot(collection(db, "temp_events"), function (snap) {
